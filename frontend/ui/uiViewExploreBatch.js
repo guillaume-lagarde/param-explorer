@@ -60,7 +60,7 @@ class UIViewExploreBatch extends UIViewCanvas
                 await drawArtwork(sketch);
 
                 // Save metadata for artwork itself
-                if (isFunction(getArtworkData))
+                if ('getArtworkData' in globalThis && isFunction(getArtworkData))
                     metadata['artwork'] = getArtworkData();
 
                 // One step forward = push in batch_parameters

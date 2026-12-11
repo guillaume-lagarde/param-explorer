@@ -94,6 +94,7 @@ class UIViewExploreManual extends UIViewCanvas
             // Recreate an artwork with new user seed
             let artwork = setupArtwork(true);
 
+            // Pass new instance to each parameter
             this.paramExplorer.updateUserObj(artwork);
 
             // Compute new params with the random agent from explorer
@@ -102,12 +103,15 @@ class UIViewExploreManual extends UIViewCanvas
 
             // Get the parameters & metadata
             // Save current metadata (ie agent data)
+            // Play will update 'obj' parameters directly
             let {parameters,metadata} = await this.paramExplorer.play(); // will create a new seed inside agent random
             this.currentMetadata = metadata;
             this.currentMetadata["agent_name"] = "manual";
 
             // Redraw
             await this.sketch.draw();
+
+
 
             // Save the seed
             // if we want to update the parameters : same seed and then change manually our params 
@@ -143,7 +147,7 @@ class UIViewExploreManual extends UIViewCanvas
             
             // Metadata
             let metadata = this.currentMetadata??{};
-            if (isFunction(getArtworkData))
+            if ('getArtworkData' in globalThis && isFunction(getArtworkData))
                 metadata['artwork'] = getArtworkData();
 
             let image_id = await this.paramExplorer.saveSingle(this.currentParametersValues, score, metadata);
@@ -183,14 +187,15 @@ class UIViewExploreManual extends UIViewCanvas
         // TODO : for freeze 
         let uiParamsChange = async (name,val) => 
         {
+
             // Save value
             this.userParams[name] = val;
 
             // Create artwork -> do not regenerate user seed
             let artwork = setupArtwork(false);
+
+            // Pass new instance to each parameter
             this.paramExplorer.updateUserObj(artwork);
-
-
 
             // apply the modified params
             // overwrite randomly generated ones
@@ -200,11 +205,25 @@ class UIViewExploreManual extends UIViewCanvas
                 let param = this.paramExplorer.parameters[name];
 
                 // Update value
-                param['obj'][name] = this.userParams[name];
+                ParamExplorer.setParamValue(param, name, this.userParams[name]);
+
+                // Keep current values in sync with user input
+                if (this.currentParametersValues)
+                    this.currentParametersValues[name].value = this.userParams[name];
+            }
+
+            // Re-apply current values : setupArtwork() may have reset them
+            if (this.currentParametersValues)
+            {
+                for (var name in this.paramExplorer.parameters)
+                {
+                    let param = this.paramExplorer.parameters[name];
+                    ParamExplorer.setParamValue(param, name, this.currentParametersValues[name].value);
+                }
             }
 
             // redraw now with random + user params
-            this.sketch.draw();
+            await this.sketch.draw();
 
             // Get Parameters value to be saved
             this.currentParametersValues = this.paramExplorer.copyParametersWithValues({'canvas':this.canvas.elt});
@@ -243,7 +262,7 @@ class UIViewExploreManual extends UIViewCanvas
         {
             let param = this.paramExplorer.parameters[name];
             if (param)
-                param['obj'][name] = params[name].value;
+                ParamExplorer.setParamValue(param, name, params[name].value);
             else 
                 console.warn(`cannot find ${name}`);
         }

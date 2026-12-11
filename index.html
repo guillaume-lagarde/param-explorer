@@ -1,21 +1,116 @@
+<!DOCTYPE html>
 <html>
     <head>
-    <title>ParamExplorer — Examples</title>
-    <style type="text/css">
-        body
-        {
-            font-family : Helvetica, sans-serif;
-            font-size: 1.25em;
-        }
-    </style>
+    <meta charset="utf-8" />
+    <title>ParamExplorer — Projects</title>
+    <link rel="stylesheet" href="frontend/manager/manager.css">
     </head>
     <body>
 
-    <h2>Examples</h2>
-    <ul>
-        <li><a href="examples/__template__/">__template__</a></li>
-        <li><a href="examples/superformula/">superformula</a></li>
-    </ul>
+    <header>
+        <h1>ParamExplorer</h1>
+        <button id="btn-import">Import a project</button>
+    </header>
 
+    <main id="gallery-grid"></main>
+
+    <dialog id="import-modal">
+        <form id="import-form" method="dialog">
+            <h2>Import a project</h2>
+
+            <label for="import-folder-name">Folder name</label>
+            <input type="text" id="import-folder-name" name="folder_name" placeholder="my-project" required>
+
+            <label for="import-source-path">Absolute path to the source folder</label>
+            <input type="text" id="import-source-path" name="source_path" placeholder="/Users/you/Sketches/my-project" required>
+
+            <div id="import-index-select-wrapper" hidden>
+                <label for="import-index-file">Index file to import</label>
+                <select id="import-index-file"></select>
+            </div>
+
+            <div class="import-checkbox-row">
+                <label for="import-p5js">
+                    <input type="checkbox" id="import-p5js" checked>
+                    p5.js project (keeps setup()/draw() from the source script)
+                </label>
+            </div>
+
+            <div id="import-error" class="import-error" hidden></div>
+
+            <div class="import-actions">
+                <button type="button" id="btn-import-cancel">Cancel</button>
+                <button type="submit" id="btn-import-submit">Analyze</button>
+            </div>
+        </form>
+
+        <div id="import-params" hidden>
+            <h2>Parameters</h2>
+            <p id="import-params-summary" class="import-params-summary"></p>
+
+            <datalist id="import-params-paths"></datalist>
+            <datalist id="import-params-groups"></datalist>
+            <div class="import-params-table-wrapper">
+                <table id="import-params-table" class="import-params-table">
+                    <colgroup>
+                        <col style="width:28px"><col style="width:16%"><col style="width:14%"><col style="width:96px">
+                        <col style="width:20%"><col style="width:12%"><col style="width:11%"><col>
+                    </colgroup>
+                    <thead>
+                        <tr><th></th><th>Key</th><th>Path</th><th>Type</th><th>Range or choices</th><th>Label</th><th>Group</th><th>Status</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+                <p id="import-params-empty" class="import-params-empty" hidden>
+                    No <code>// @explore</code> annotation found in the project scripts.
+                    You can add variables below, or import without parameters.
+                </p>
+            </div>
+
+            <div class="import-params-footer">
+                <select id="import-params-add"></select>
+                <span id="import-params-status" class="import-params-status"></span>
+            </div>
+
+            <div id="import-params-error" class="import-error" hidden></div>
+
+            <div class="import-actions">
+                <button type="button" id="btn-import-back">Back</button>
+                <button type="button" id="btn-import-confirm">Import</button>
+            </div>
+        </div>
+
+        <div id="import-results" hidden>
+            <h2>Project imported</h2>
+            <p id="import-results-summary"></p>
+
+            <div id="import-results-warnings" class="import-box import-box-warnings" hidden>
+                <h3>Warnings</h3>
+                <ul id="import-results-warnings-list"></ul>
+            </div>
+
+            <div id="import-results-params" class="import-box import-box-params" hidden>
+                <h3>Parameters generated</h3>
+                <ul id="import-results-params-list"></ul>
+            </div>
+
+            <div id="import-results-todos" class="import-box import-box-todos" hidden>
+                <h3>To finish manually</h3>
+                <ul id="import-results-todos-list"></ul>
+            </div>
+
+            <div id="import-results-files" class="import-box" hidden>
+                <h3>Files copied</h3>
+                <ul id="import-results-files-list"></ul>
+            </div>
+
+            <div class="import-actions">
+                <a id="import-results-open" href="#" target="_blank">Open the project</a>
+                <button type="button" id="btn-import-done">Done</button>
+            </div>
+        </div>
+    </dialog>
+
+    <script src="frontend/manager/manager.js"></script>
     </body>
 </html>

@@ -11,6 +11,9 @@ let uiGroupContainers = new Map();
 // ----------------------------------------------------
 function uiCreateControl(name, param, cbChange, opts={})
 {
+    if (__UI_FACTORY_PARAMS_LOG__)
+        console.log(`uiCreateControl(${name}, param.type=${param.type})`)
+
     let uiControl = null;
     if (param.type == 'float' || param.type == 'integer') 
     {
@@ -87,7 +90,7 @@ function uiUpdateControlsFromParamsExplorer(paramExplorer)
     uiMapParamControls.forEach( (control,paramName)=>
     {
         if (__UI_FACTORY_PARAMS_LOG__)
-            console.log(`updating control for ${paramName}, val=${paramExplorer.parameters[paramName]['obj'][paramName]}`);
+            console.log(`updating control for ${paramName}, val=${paramExplorer.getValue(paramName)}`);
         control.updateLayout();
     });
     if (__UI_FACTORY_PARAMS_LOG__)

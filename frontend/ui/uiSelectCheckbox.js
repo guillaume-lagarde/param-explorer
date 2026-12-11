@@ -35,9 +35,17 @@ class UISelectCheckbox extends UIElementFreeze
         this.label.text(label);
     }
 
+
     updateLayout()
     {
-        this.selectValue.val( this.parameter['obj'][this.name] );
+        this.selectValue.val( ParamExplorer.getParamValue(this.parameter, this.name) );
         super.updateLayout();
+    }
+
+    enable(is=true)
+    {
+        this.selectValue.enable(is);
+        this.label.elmt().style.opacity = is ? 1.0 : 0.5;
+        return this;
     }
 }

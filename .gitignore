@@ -1,5 +1,7 @@
 # Data
 backend/data/images/
+backend/data/archives/
+backend/data/trash/
 
 # environnement virtuel
 *.venv
@@ -10,5 +12,6 @@ backend/data/images/
 *.DS_Store
 *.jpg
 !images/*.jpg
+!examples/*/thumbnail.jpg
 *.json
 *__pycache__*/

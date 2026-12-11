@@ -41,3 +41,19 @@ function createSketch(sketch,w,h,parentId,id)
   return c;
 }
 
+// ----------------------------------------------------
+function runAsync(callback, delay = 0) 
+{
+  return new Promise(resolve => {
+
+    function next() {
+      if (callback()) {
+        resolve();
+      } else {
+        setTimeout(next, delay);
+      }
+    }
+
+    next();
+  });
+}

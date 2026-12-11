@@ -50,7 +50,7 @@ class UISliderCheckbox extends UIElementFreeze
 
     updateLayout()
     {
-        let val = this.parameter['obj'][this.name];
+        let val = ParamExplorer.getParamValue(this.parameter, this.name);
         this.sliderValue.val( val );
         this.updateSliderLabel( val );
         super.updateLayout();

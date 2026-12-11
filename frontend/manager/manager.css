@@ -1,0 +1,469 @@
+:root
+{
+    --manager-bg:               #1c1c1c;
+    --manager-card-bg:          #2a2a2a;
+    --manager-card-bg-hover:    #333;
+    --manager-text:             #eee;
+    --manager-text-dim:         #999;
+    --manager-accent:           #4da3ff;
+    --manager-border-radius:    8px;
+}
+
+*
+{
+    box-sizing:                 border-box;
+}
+
+body
+{
+    margin:                     0;
+    min-height:                 100dvh;
+    background-color:           var(--manager-bg);
+    color:                      var(--manager-text);
+    font-family:                Helvetica, sans-serif;
+}
+
+header
+{
+    display:                    flex;
+    align-items:                center;
+    justify-content:            space-between;
+    padding:                    20px 40px;
+}
+
+header h1
+{
+    margin:                     0;
+    font-size:                  1.5em;
+    font-weight:                600;
+}
+
+button
+{
+    background-color:           var(--manager-card-bg);
+    color:                      var(--manager-text);
+    border:                     1px solid #444;
+    border-radius:               var(--manager-border-radius);
+    padding:                    8px 16px;
+    font-family:                Helvetica, sans-serif;
+    font-size:                  0.9em;
+    cursor:                     pointer;
+}
+
+button:hover
+{
+    background-color:           var(--manager-card-bg-hover);
+}
+
+#gallery-grid
+{
+    display:                    grid;
+    grid-template-columns:      repeat(4, 1fr);
+    gap:                        20px;
+    padding:                    0 40px 40px 40px;
+}
+
+@media (max-width: 1024px)
+{
+    #gallery-grid
+    {
+        grid-template-columns:  repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 640px)
+{
+    #gallery-grid
+    {
+        grid-template-columns:  repeat(1, 1fr);
+    }
+}
+
+.project-card
+{
+    background-color:           var(--manager-card-bg);
+    border-radius:               var(--manager-border-radius);
+    overflow:                   hidden;
+    transition:                 background-color 0.2s ease;
+}
+
+.project-thumb
+{
+    position:                   relative;
+    width:                      100%;
+    aspect-ratio:                4 / 3;
+    background-color:           #111;
+    display:                    flex;
+    align-items:                center;
+    justify-content:            center;
+    overflow:                   hidden;
+}
+
+.project-thumb img
+{
+    width:                      100%;
+    height:                     100%;
+    object-fit:                 contain;
+}
+
+.project-thumb .placeholder
+{
+    color:                      var(--manager-text-dim);
+    font-size:                  0.85em;
+    text-align:                 center;
+    padding:                    0 10px;
+}
+
+.project-thumb.drag-over
+{
+    outline:                    2px dashed var(--manager-accent);
+    outline-offset:             -2px;
+}
+
+.project-footer
+{
+    display:                    flex;
+    align-items:                center;
+    justify-content:            space-between;
+    gap:                        8px;
+    padding:                    10px 14px;
+}
+
+.project-title
+{
+    display:                    block;
+    color:                      var(--manager-text);
+    text-decoration:            none;
+    font-size:                  1em;
+    font-weight:                500;
+    overflow:                   hidden;
+    text-overflow:              ellipsis;
+    white-space:                nowrap;
+}
+
+.project-title:hover
+{
+    color:                      var(--manager-accent);
+}
+
+.project-delete
+{
+    flex-shrink:                0;
+    background:                 none;
+    border:                     1px solid #444;
+    border-radius:               4px;
+    color:                      var(--manager-text-dim);
+    padding:                    4px 10px;
+    font-size:                  0.75em;
+    cursor:                     pointer;
+}
+
+.project-delete:hover
+{
+    border-color:                #d9534f;
+    color:                      #d9534f;
+}
+
+/* —————— IMPORT MODAL —————— */
+
+dialog#import-modal
+{
+    background-color:           var(--manager-card-bg);
+    color:                      var(--manager-text);
+    border:                     none;
+    border-radius:               var(--manager-border-radius);
+    width:                      500px;
+    max-width:                  90vw;
+    padding:                    24px 28px;
+}
+
+dialog#import-modal::backdrop
+{
+    background-color:           rgba(0,0,0,0.6);
+}
+
+dialog#import-modal h2
+{
+    margin-top:                 0;
+}
+
+dialog#import-modal h3
+{
+    margin-bottom:               6px;
+    font-size:                  0.95em;
+}
+
+dialog#import-modal label
+{
+    display:                    block;
+    margin-top:                 14px;
+    margin-bottom:               4px;
+    font-size:                  0.9em;
+    color:                      var(--manager-text-dim);
+}
+
+dialog#import-modal input[type="text"],
+dialog#import-modal select
+{
+    width:                      100%;
+    padding:                    8px 10px;
+    background-color:           #1c1c1c;
+    color:                      var(--manager-text);
+    border:                     1px solid #444;
+    border-radius:               4px;
+    font-family:                Helvetica, sans-serif;
+}
+
+#import-index-select-wrapper
+{
+    margin-top:                 4px;
+}
+
+.import-checkbox-row
+{
+    margin-top:                 14px;
+    font-size:                  0.9em;
+}
+
+.import-checkbox-row label
+{
+    display:                    flex;
+    align-items:                center;
+    gap:                        8px;
+    margin:                     0;
+    color:                      var(--manager-text);
+    cursor:                     pointer;
+}
+
+.import-checkbox-row input[type="checkbox"]
+{
+    width:                      auto;
+    cursor:                     pointer;
+}
+
+.import-error
+{
+    margin-top:                 14px;
+    padding:                    10px 12px;
+    background-color:           rgba(255,80,80,0.15);
+    border:                     1px solid rgba(255,80,80,0.4);
+    border-radius:               4px;
+    color:                      #ff8080;
+    font-size:                  0.85em;
+}
+
+.import-actions
+{
+    display:                    flex;
+    justify-content:            flex-end;
+    gap:                        10px;
+    margin-top:                 20px;
+}
+
+.import-actions a
+{
+    color:                      var(--manager-accent);
+    text-decoration:            none;
+    align-self:                 center;
+    margin-right:               auto;
+    font-size:                  0.9em;
+}
+
+.import-box
+{
+    margin-top:                 16px;
+    padding:                    10px 14px;
+    background-color:           #1c1c1c;
+    border-radius:               4px;
+    font-size:                  0.85em;
+    max-height:                 160px;
+    overflow-y:                 auto;
+}
+
+.import-box-warnings
+{
+    border-left:                3px solid #e0a530;
+}
+
+.import-box-todos
+{
+    border-left:                3px solid var(--manager-accent);
+}
+
+.import-box ul
+{
+    margin:                     0;
+    padding-left:                18px;
+}
+
+/* —————— IMPORT : PARAMETERS TABLE —————— */
+
+dialog#import-modal.wide
+{
+    width:                      1100px;
+    max-width:                  96vw;
+}
+
+.import-params-summary
+{
+    margin:                     0 0 12px;
+    font-size:                  0.85em;
+    color:                      var(--manager-text-dim);
+}
+
+.import-params-table-wrapper
+{
+    max-height:                 55vh;
+    overflow:                   auto;
+    border-top:                 1px solid #444;
+}
+
+.import-params-table
+{
+    width:                      100%;
+    border-collapse:            collapse;
+    table-layout:               fixed;
+    font-size:                  0.8em;
+}
+
+.import-params-table th
+{
+    position:                   sticky;
+    top:                        0;
+    background-color:           var(--manager-card-bg);
+    color:                      var(--manager-text-dim);
+    font-weight:                normal;
+    text-align:                 left;
+    padding:                    8px 4px;
+    border-bottom:              1px solid #444;
+    z-index:                    1;
+}
+
+.import-params-table td
+{
+    padding:                    5px 4px;
+    border-bottom:              1px solid #333;
+    vertical-align:             top;
+}
+
+dialog#import-modal .import-params-table input[type="text"],
+dialog#import-modal .import-params-table select
+{
+    padding:                    4px 6px;
+    font-size:                  1em;
+}
+
+.import-params-table input.mono,
+.import-params-table .mono
+{
+    font-family:                Menlo, Consolas, monospace;
+}
+
+.import-params-table input.invalid
+{
+    border-color:               #d9534f !important;
+}
+
+.import-params-table input.suggested
+{
+    font-style:                 italic;
+    color:                      #e0a530 !important;
+}
+
+.import-params-table .src
+{
+    display:                    block;
+    margin-top:                 3px;
+    color:                      var(--manager-text-dim);
+    font-size:                  0.9em;
+    font-family:                Menlo, Consolas, monospace;
+    white-space:                nowrap;
+    overflow:                   hidden;
+    text-overflow:              ellipsis;
+}
+
+.import-params-table .range
+{
+    display:                    flex;
+    gap:                        4px;
+    align-items:                center;
+}
+
+.import-params-table .stack > * + *
+{
+    margin-top:                 4px;
+}
+
+.import-params-table tr.unchecked td:not(:first-child)
+{
+    opacity:                    0.4;
+}
+
+.import-params-table tr.ignored td
+{
+    color:                      var(--manager-text-dim);
+}
+
+.import-params-table td.ignored-reason
+{
+    font-style:                 italic;
+}
+
+.param-status
+{
+    display:                    inline-block;
+    padding:                    2px 7px;
+    border-radius:              4px;
+    font-size:                  0.95em;
+    line-height:                1.4;
+    cursor:                     default;
+}
+
+.param-status.ok       { background-color: rgba(80,200,120,0.15); color: #6fd391; }
+.param-status.warning  { background-color: rgba(224,165,48,0.15); color: #e0a530; }
+.param-status.error    { background-color: rgba(255,80,80,0.15);  color: #ff8080; }
+.param-status.info,
+.param-status.ignored  { background-color: rgba(255,255,255,0.08); color: var(--manager-text-dim); }
+
+.param-status-more
+{
+    display:                    block;
+    margin-top:                 3px;
+    color:                      var(--manager-text-dim);
+    font-size:                  0.9em;
+}
+
+.import-params-empty
+{
+    padding:                    16px 4px;
+    font-size:                  0.85em;
+    color:                      var(--manager-text-dim);
+}
+
+.import-params-footer
+{
+    display:                    flex;
+    align-items:                center;
+    gap:                        12px;
+    margin-top:                 12px;
+}
+
+dialog#import-modal .import-params-footer select
+{
+    width:                      auto;
+    max-width:                  50%;
+}
+
+.import-params-status
+{
+    margin-left:                auto;
+    font-size:                  0.85em;
+}
+
+.import-params-status.error { color: #ff8080; }
+.import-params-status.ok    { color: #6fd391; }
+
+.import-box-params
+{
+    border-left:                3px solid #6fd391;
+}

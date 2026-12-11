@@ -136,11 +136,10 @@ class UISlider extends UIElement
             this.inputRange.elmt().value = v;
             this.updateLabelValue(v);
         }
-        else 
+        else
         {
             let val = this.inputRange.elmt().value;
-            if (this.type == UISlider.INT) 
-                val = parseInt(val);
+            val = this.type == UISlider.INT ? parseInt(val) : parseFloat(val);
 
             return val;
         }

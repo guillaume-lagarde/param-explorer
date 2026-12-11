@@ -55,7 +55,7 @@ That's it ! You should be able to run the server now.
 ```bash
 python ./server.py
 ```
-If everything went fine, you should be able to open ```http://127.0.0.1:3001``` on your browser and navigate into the examples.
+If everything went fine, you should be able to open ```http://127.0.0.1:3001``` on your browser : the home page shows the gallery of projects found in the ```examples``` folder.
 
 
 ### Integrating your own algorithm
@@ -135,6 +135,54 @@ It is possible to recall a drawing from the gallery for editing it. Thus, you ha
     if ('p5RandomSeed' in data)
       p5RandomSeed = data['p5RandomSeed'];
   }
+```
+
+## Importing an existing project
+Instead of duplicating the template by hand, you can import an existing *p5js* sketch from the home page with the ```Import a project``` button :
+
+1. Give a folder name (the project will be copied into ```examples/<folder name>```) and the absolute path of the source folder. If the folder contains several HTML files, choose the index file to import.
+2. Keep ```p5.js project``` checked if your sketch uses ```setup()``` / ```draw()``` : they are kept and called by the generated ```setupArtwork()``` / ```drawArtwork()``` functions. The project's own copy of *p5.js* is not copied, *ParamExplorer* already loads it.
+3. Click ```Analyze``` : the scripts of the project are scanned for ```// @explore``` annotations (see below) and the detected parameters are listed in a table, one row per parameter. You can enable / disable, fix or complete each row (type, range or choices, label, group, path) and add variables that were not annotated.
+4. Validate : the project is copied and its ```sketch.js``` is generated with the matching ```setParameters()``` declaration.
+
+Projects can be removed from the gallery, they are moved to ```backend/data/trash```.
+
+### @explore annotations
+Parameters can be declared directly in your source code with single-line ```//``` comments. An annotation placed after some code applies to that line, an annotation alone on its line applies to the next code line.
+
+```js
+var LAYERS = 12;              // @explore 1..40
+// @explore float 0..PI/2 label="Angle" group="Subdivision"
+let angleAmp = 0.3;
+var mode = 0;                 // @explore choice [0,1,2] labels=["Grid","Voronoi","Radial"]
+var style = 0;                // @explore choice Grid|Voronoi|Radial
+// @explore N1 float 0.001..20              (detached form, explicit target)
+// @explore scene.hyper.nbSquares integer 2..30
+```
+
+* Types are ```float```, ```integer``` (or ```int```) and ```choice``` (```bool``` is a choice between two values). When omitted, the type is deduced from the declaration and the range.
+* Ranges are written ```min..max``` or ```range=[min,max]```, bounds may be JS expressions such as ```PI/2```.
+* Choices are written ```[0,1,2]``` or ```choices=[...]```, labels with ```labels=[...]``` or ```A|B|C```.
+* Other options : ```label="..."```, ```group="..."```, ```name=<parameter key>```, ```path=<js path>```.
+* Variables declared with ```const``` or inside a function can't be changed from outside : they are listed but disabled.
+
+Properties of class instances can be annotated too : ```@explore-path``` gives the JS path of the instance for the next class.
+
+```js
+// @explore-path scene.hyper
+class Hyper {
+  constructor() {
+    this.nbSquares = 8;       // @explore 2..30
+  }
+}
+```
+
+### Parameters addressed by path
+Imported parameters use a ```path``` property instead of ```obj``` : a JS expression resolved each time the value is read or written (e.g. ```'scene.hyper'```). An empty path targets a variable of the global scope, including top-level ```let``` declarations. ```prop``` can be set when the variable name differs from the parameter key. ```obj``` is still supported.
+
+```js
+'nbSquares' : {'type' : 'integer', 'range' : [2,30], 'path' : 'scene.hyper'},
+'angleAmp'  : {'type' : 'float',   'range' : [0,1.57], 'path' : ''}
 ```
 
 ## Using the tool

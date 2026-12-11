@@ -1,6 +1,6 @@
 class ParamExplorer
 {
-    static __LOG__          = true;
+    static __LOG__          = false;
     static BATCH_SIZE_MAX   = 10;
     static PARAMETERS_TYPE  = ['float', 'integer', 'choice'];
 
@@ -86,8 +86,127 @@ class ParamExplorer
         for (let name in this.parameters)
         {
             let param = this.parameters[name];
+            // Parameters declared with a 'path' are resolved on each access,
+            // they never depend on the object returned by setupArtwork()
+            if (ParamExplorer.hasPath(param)) continue;
             if (param.obj!=globalThis) param.obj = obj;
         }
+    }
+
+    // --------------------------------------------------------
+    // Value accessors
+    //
+    // A parameter can address its variable in two ways :
+    // - legacy : 'obj' (an object reference), value is obj[name]
+    // - 'path'  : a JS expression resolved on each access (e.g. 'scene.hyper'),
+    //             value is <path>[prop]. An empty path ('') targets a variable
+    //             of the global scope, including top-level 'let' declarations
+    //             (which are not properties of globalThis).
+    //   'prop' (optional) is the property / variable name when it differs
+    //   from the parameter key.
+    // --------------------------------------------------------
+    static _accessorsCache = new Map();
+    static _warned = new Set();
+
+    static hasPath(param)
+    {
+        return typeof param?.path === 'string';
+    }
+
+    static _compile(key, args, body)
+    {
+        let fn = ParamExplorer._accessorsCache.get(key);
+        if (!fn)
+        {
+            fn = new Function(...args, body);
+            ParamExplorer._accessorsCache.set(key, fn);
+        }
+        return fn;
+    }
+
+    static _warnOnce(key, msg)
+    {
+        if (ParamExplorer._warned.has(key)) return;
+        ParamExplorer._warned.add(key);
+        console.warn(msg);
+    }
+
+    static resolvePath(path)
+    {
+        try
+        {
+            return ParamExplorer._compile(`get:${path}`, [], `return (${path});`)();
+        }
+        catch (e)
+        {
+            return undefined;
+        }
+    }
+
+    static getParamValue(param, name)
+    {
+        if (!ParamExplorer.hasPath(param))
+            return param.obj ? param.obj[name] : undefined;
+
+        let prop = param.prop ?? name;
+        if (param.path === '')
+        {
+            try { return ParamExplorer._compile(`gget:${prop}`, [], `return ${prop};`)(); }
+            catch (e)
+            {
+                ParamExplorer._warnOnce(`g:${prop}`, `ParamExplorer : global variable '${prop}' not found (parameter '${name}')`);
+                return undefined;
+            }
+        }
+
+        let target = ParamExplorer.resolvePath(param.path);
+        if (target == null)
+        {
+            ParamExplorer._warnOnce(`p:${param.path}:${name}`, `ParamExplorer : path '${param.path}' not found (parameter '${name}')`);
+            return undefined;
+        }
+        return target[prop];
+    }
+
+    static setParamValue(param, name, value)
+    {
+        if (!ParamExplorer.hasPath(param))
+        {
+            if (param.obj) param.obj[name] = value;
+            else console.warn(`error updating value for ${name}, 'obj' not defined`);
+            return;
+        }
+
+        let prop = param.prop ?? name;
+        if (param.path === '')
+        {
+            try { ParamExplorer._compile(`gset:${prop}`, ['__v__'], `${prop} = __v__;`)(value); }
+            catch (e)
+            {
+                ParamExplorer._warnOnce(`gs:${prop}`, `ParamExplorer : cannot set global variable '${prop}' (parameter '${name}') : ${e.message}`);
+            }
+            return;
+        }
+
+        let target = ParamExplorer.resolvePath(param.path);
+        if (target == null)
+        {
+            ParamExplorer._warnOnce(`p:${param.path}:${name}`, `ParamExplorer : path '${param.path}' not found (parameter '${name}')`);
+            return;
+        }
+        target[prop] = value;
+    }
+
+    getValue(name)
+    {
+        let param = this.parameters[name];
+        return param ? ParamExplorer.getParamValue(param, name) : undefined;
+    }
+
+    setValue(name, value)
+    {
+        let param = this.parameters[name];
+        if (param) ParamExplorer.setParamValue(param, name, value);
     }
 
     beginUseAgentRandom()
@@ -140,18 +259,10 @@ class ParamExplorer
             // Apply values to parameters
             for (let name in agent_results.parameters)
             {
-                let obj = this.parameters[name]['obj'];
-                if (obj)
-                {
-                    obj[name] = agent_results.parameters[name];
-                    if (ParamExplorer.__LOG__ && false)
-                        console.log(`updating value for ${name} to ${agent_results.parameters[name]}`)
-                }
-                else 
-                {
-                    console.warn(`error updating value for ${name}, 'obj' not defined`);
-                }
-
+                if (!this.parameters[name]) continue;
+                this.setValue(name, agent_results.parameters[name]);
+                if (ParamExplorer.__LOG__)
+                    console.log(`updating value for ${name} to ${agent_results.parameters[name]}`)
             }
 
             // Log
@@ -322,12 +433,29 @@ class ParamExplorer
 
         // Fine tune check
         // float -> range is mandatory
-        if (param.type == 'float' && Array.isArray(param.range)==false)
+        if ((param.type == 'float' || param.type == 'integer') && Array.isArray(param.range)==false)
+        {
+            console.warn(`_validateParameter(${name}), 'range' is mandatory for type '${param.type}'`);
             return false;
+        }
 
         // choice -> values is mandatory
         if (param.type == 'choice' && Array.isArray(param.choices)==false)
+        {
+            console.warn(`_validateParameter(${name}), 'choices' is mandatory for type 'choice'`);
             return false;
+        }
+
+        // Path-based parameters : resolved on each access, no 'obj' needed
+        if ('path' in param)
+        {
+            if (typeof param.path !== 'string')
+            {
+                console.warn(`_validateParameter(${name}), 'path' must be a string`);
+                return false;
+            }
+            return true;
+        }
 
         // Check for obj
         if (param.obj === undefined)
@@ -349,11 +477,11 @@ class ParamExplorer
             parametersCopy[name]            = {...this.parameters[name]};
             
             // Grab the value
-            parametersCopy[name]['value']   = this.parameters[name]['obj'][name];
+            parametersCopy[name]['value']   = this.getValue(name);
 
             // Remove unnecessary informations
             // TODO : type dependance of properties
-            let propsRemove = opts.propsRemove??['obj', 'labels-range', 'labels'];
+            let propsRemove = opts.propsRemove??['obj', 'path', 'prop', 'labels-range', 'labels'];
             //propsRemove.forEach( p => parametersCopy[name][p]=undefined )
             propsRemove.forEach( p => delete parametersCopy[name][p] )
         }

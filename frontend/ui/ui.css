@@ -616,6 +616,12 @@ https://alvarotrigo.com/blog/toggle-switch-css/
       margin-left:6px;
 }
 
+.ui select:disabled
+{
+      cursor:                 not-allowed;
+}
+
+
 
 
 

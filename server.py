@@ -15,6 +15,16 @@ from backend.clustering.clustering import return_json_tree, return_json_tsne
 # Images utils
 from backend.utils_image import get_image_filename, image_exists, save_resized_images
 
+# Project manager (gallery)
+from backend.project_manager import (
+    list_projects,
+    save_project_thumbnail,
+    import_project,
+    scan_project,
+    list_index_candidates,
+    trash_project,
+)
+
 # ------------------------------------------------------------
 # Import des agents
 from backend.agents.cmaes.agent_cmaes import AgentCMAES
@@ -577,6 +587,160 @@ async def handle_compute_tsne(request: web.Request):
     return web.json_response({"status": "ok", "tsne": json_tsne})
 
 # ------------------------------------------------------------
+async def handle_projects_list(request: web.Request):
+    try:
+        projects = list_projects()
+    except Exception as e:
+        print(f"❌ error listing projects: {e}")
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+    return web.json_response({"status": "ok", "projects": projects})
+
+
+# ------------------------------------------------------------
+async def handle_projects_save_thumbnail(request: web.Request):
+    try:
+        data = await request.json()
+    except Exception as e:
+        return web.json_response(
+            {"status": "error", "message": f"invalid JSON: {e}"}, status=400
+        )
+
+    name = data.get("name")
+    image_data = data.get("image_data")
+    if name is None or image_data is None:
+        return web.json_response(
+            {"status": "error", "message": "'name' or 'image_data' not set"},
+            status=400,
+        )
+
+    try:
+        result = save_project_thumbnail(name, image_data)
+    except ValueError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=400)
+    except Exception as e:
+        print(f"❌ error saving thumbnail: {e}")
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+    return web.json_response({"status": "ok", **result})
+
+
+# ------------------------------------------------------------
+async def handle_projects_list_index_files(request: web.Request):
+    try:
+        data = await request.json()
+    except Exception as e:
+        return web.json_response(
+            {"status": "error", "message": f"invalid JSON: {e}"}, status=400
+        )
+
+    source_path = data.get("source_path")
+    if source_path is None:
+        return web.json_response(
+            {"status": "error", "message": "'source_path' not set"}, status=400
+        )
+
+    try:
+        files = list_index_candidates(source_path)
+    except ValueError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=400)
+    except Exception as e:
+        print(f"❌ error listing index files: {e}")
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+    return web.json_response({"status": "ok", "files": files})
+
+
+# ------------------------------------------------------------
+async def handle_projects_scan(request: web.Request):
+    """Read-only : lists the parameters declared with @explore annotations
+    in the scripts of a project to import."""
+    try:
+        data = await request.json()
+    except Exception as e:
+        return web.json_response(
+            {"status": "error", "message": f"invalid JSON: {e}"}, status=400
+        )
+
+    source_path = data.get("source_path")
+    index_filename = data.get("index_filename") or "index.html"
+    p5js_project = data.get("p5js_project", True)
+    if source_path is None:
+        return web.json_response(
+            {"status": "error", "message": "'source_path' not set"}, status=400
+        )
+
+    try:
+        result = scan_project(source_path, index_filename, bool(p5js_project))
+    except ValueError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=400)
+    except Exception as e:
+        print(f"❌ error scanning project: {e}")
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+    return web.json_response({"status": "ok", **result})
+
+
+# ------------------------------------------------------------
+async def handle_projects_import(request: web.Request):
+    try:
+        data = await request.json()
+    except Exception as e:
+        return web.json_response(
+            {"status": "error", "message": f"invalid JSON: {e}"}, status=400
+        )
+
+    folder_name = data.get("folder_name")
+    source_path = data.get("source_path")
+    index_filename = data.get("index_filename") or "index.html"
+    p5js_project = data.get("p5js_project", True)
+    parameters = data.get("parameters")  # validated rows from the import table (optional)
+    if folder_name is None or source_path is None:
+        return web.json_response(
+            {"status": "error", "message": "'folder_name' or 'source_path' not set"},
+            status=400,
+        )
+
+    try:
+        result = import_project(
+            folder_name, source_path, index_filename, bool(p5js_project), parameters
+        )
+    except ValueError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=400)
+    except Exception as e:
+        print(f"❌ error importing project: {e}")
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+    return web.json_response({"status": "ok", **result})
+
+
+# ------------------------------------------------------------
+async def handle_projects_trash(request: web.Request):
+    try:
+        data = await request.json()
+    except Exception as e:
+        return web.json_response(
+            {"status": "error", "message": f"invalid JSON: {e}"}, status=400
+        )
+
+    name = data.get("name")
+    if name is None:
+        return web.json_response(
+            {"status": "error", "message": "'name' not set"}, status=400
+        )
+
+    try:
+        result = trash_project(name)
+    except ValueError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=400)
+    except Exception as e:
+        print(f"❌ error trashing project: {e}")
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+    return web.json_response({"status": "ok", **result})
+
+
+# ------------------------------------------------------------
 async def file_handler(request):
     # Requested path
     rel_path = request.match_info["path"]
@@ -637,6 +801,13 @@ if __name__ == "__main__":
 
     app.router.add_post("/clustering/plot_dendrogram", handle_compute_dendrogram)
     app.router.add_post("/clustering/plot_tsne", handle_compute_tsne)
+
+    app.router.add_post("/projects/list", handle_projects_list)
+    app.router.add_post("/projects/save_thumbnail", handle_projects_save_thumbnail)
+    app.router.add_post("/projects/list_index_files", handle_projects_list_index_files)
+    app.router.add_post("/projects/scan", handle_projects_scan)
+    app.router.add_post("/projects/import", handle_projects_import)
+    app.router.add_post("/projects/trash", handle_projects_trash)
 
     args = parser.parse_args()
     ssl_context = None
