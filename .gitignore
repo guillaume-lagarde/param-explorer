@@ -13,5 +13,6 @@ backend/data/trash/
 *.jpg
 !images/*.jpg
 !examples/*/thumbnail.jpg
+examples/structures
 *.json
 *__pycache__*/
