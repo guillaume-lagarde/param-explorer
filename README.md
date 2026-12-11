@@ -4,6 +4,8 @@ Authors: [Julien Gachadoat](https://www.v3ga.net/) and [Guillaume Lagarde](https
 
 A companion paper is available [here](https://arxiv.org/abs/2512.16529).
 
+A short video showing how to use the tool is available [here](https://www.v3ga.net/param-explorer/videos/260810_ParamExplorer_demo.mp4)
+
 ## About ParamExplorer
 Generative art systems often involve high-dimensional and complex parameter spaces in which aesthetically compelling outputs occupy only small, fragmented regions. Because of this combinatorial explosion, artists typically rely on extensive manual trial-and-error, leaving many potentially interesting configurations undiscovered.
 
