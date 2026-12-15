@@ -376,16 +376,6 @@ async function handleImportSubmit(e)
       scanWarnings: data.warnings || [],
     };
 
-    // Variables drawn at random in draw() are the ones the sketch explores
-    // by itself : offered as parameters right away
-    const drawn = new Set(importState.overrides.filter(o => o.neutralize && o.random_range).map(o => o.name));
-    importState.candidates = importState.candidates.filter(c => {
-      if (c.path !== '' || !drawn.has(c.prop)) return true;
-      c.enabled = true;
-      importState.rows.push(c);
-      return false;
-    });
-
     showParamsStep();
   }
   catch (e)
@@ -734,13 +724,11 @@ function showParamsStep()
 {
   setImportStep('params');
 
-  const nAnnotated = importState.rows.filter(r => r.annotated).length;
-  const nAdded = importState.rows.length - nAnnotated;
+  const nAnnotated = importState.rows.length;
   const files = importState.filesScanned || [];
   document.getElementById('import-params-summary').textContent =
     `${nAnnotated} @explore annotation${nAnnotated > 1 ? 's' : ''} found in ${files.length} script${files.length > 1 ? 's' : ''}` +
     (files.length ? ` (${files.join(', ')})` : '') +
-    (nAdded ? `, ${nAdded} variable${nAdded > 1 ? 's' : ''} drawn at random in draw() added` : '') +
     '. Complete or uncheck the rows in red, then import. Hover a status to see all its notes.';
 
   document.getElementById('import-params-error').hidden = true;
