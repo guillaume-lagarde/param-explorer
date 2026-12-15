@@ -785,6 +785,14 @@ if __name__ == "__main__":
         client_max_size=CLIENT_MAX_SIZE,
     )
 
+    # Scripts / pages are edited while the server runs : the browser must
+    # check them again on each load (it still gets a 304 when unchanged)
+    async def no_cache_code(request, response):
+        if request.path.endswith((".js", ".css", ".html", "/")):
+            response.headers["Cache-Control"] = "no-cache"
+
+    app.on_response_prepare.append(no_cache_code)
+
     app.router.add_get("/{path:.*}", file_handler)    
 
     app.router.add_static("/", dir_home, show_index=True)
