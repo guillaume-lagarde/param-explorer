@@ -722,6 +722,9 @@ def import_project(
     # nothing generated (setParameters left with a TODO).
     params_rows = None
     enabled_rows = []
+    if not p5js_project:
+        # shell around the empty template : parameters are written by hand
+        parameters, neutralize = None, []
     if parameters is not None:
         params_rows = _sanitize_rows(parameters)
         enabled_rows = _check_rows(params_rows)
@@ -894,7 +897,8 @@ def import_project(
                 "No top-level 'function draw(' found in the source script — check the rendering manually"
             )
     else:
-        todos.append("Implement the drawing logic in drawArtwork(sketch) (sketch.js starts from the generic template, empty)")
+        todos.append("Write setupArtwork() and drawArtwork(sketch) in sketch.js (it starts from the empty template), "
+                     "using the copied scripts")
 
     return {
         "folder_name": folder_name,

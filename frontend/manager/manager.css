@@ -296,6 +296,13 @@ dialog#import-modal select
     padding-left:                18px;
 }
 
+.import-checkbox-hint
+{
+    margin:                     4px 0 0 24px;
+    font-size:                  0.85em;
+    opacity:                    0.6;
+}
+
 .import-box h3
 {
     margin:                     0 0 6px 0;

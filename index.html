@@ -3,7 +3,7 @@
     <head>
     <meta charset="utf-8" />
     <title>ParamExplorer — Projects</title>
-    <link rel="stylesheet" href="frontend/manager/manager.css?v=3">
+    <link rel="stylesheet" href="frontend/manager/manager.css?v=4">
     </head>
     <body>
 
@@ -34,6 +34,10 @@
                     <input type="checkbox" id="import-p5js" checked>
                     p5.js project (keeps setup()/draw() from the source script)
                 </label>
+                <p class="import-checkbox-hint">
+                    Unchecked : the project's files are copied and sketch.js starts from the empty ParamExplorer template,
+                    to complete by hand (setupArtwork(), drawArtwork(), parameters).
+                </p>
             </div>
 
             <div id="import-error" class="import-error" hidden></div>
@@ -124,6 +128,6 @@
         </div>
     </dialog>
 
-    <script src="frontend/manager/manager.js?v=4"></script>
+    <script src="frontend/manager/manager.js?v=5"></script>
     </body>
 </html>

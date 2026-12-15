@@ -185,7 +185,7 @@ function resetImportModal()
 
   const submitBtn = document.getElementById('btn-import-submit');
   submitBtn.disabled = false;
-  submitBtn.textContent = 'Analyze';
+  updateSubmitLabel();
 
   importState = {rows: [], candidates: [], overrides: []};
 }
@@ -351,10 +351,27 @@ async function handleImportSubmit(e)
   const values = getImportFormValues();
 
   submitBtn.disabled = true;
-  submitBtn.textContent = 'Analyzing…';
+  submitBtn.textContent = values.p5js_project ? 'Analyzing…' : 'Importing…';
 
   try
   {
+    // Not a p5.js sketch to adapt : the project's files are copied around
+    // the empty template, nothing to analyze, the user writes the rest
+    if (!values.p5js_project)
+    {
+      const response = await fetch('/projects/import', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(values),
+      });
+      const data = await response.json();
+      if (data.status !== 'ok')
+        throw new Error(data.message || 'import failed');
+      showImportResults(data);
+      refreshGallery();
+      return;
+    }
+
     const response = await fetch('/projects/scan', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -386,8 +403,15 @@ async function handleImportSubmit(e)
   finally
   {
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Analyze';
+    updateSubmitLabel();
   }
+}
+
+// ------------------------------------------------------------
+function updateSubmitLabel()
+{
+  document.getElementById('btn-import-submit').textContent =
+    document.getElementById('import-p5js').checked ? 'Analyze' : 'Import';
 }
 
 // ------------------------------------------------------------
@@ -811,6 +835,7 @@ function initImportModal()
   document.getElementById('btn-import-confirm').addEventListener('click', handleImportConfirm);
 
   document.getElementById('import-form').addEventListener('submit', handleImportSubmit);
+  document.getElementById('import-p5js').addEventListener('change', updateSubmitLabel);
   document.getElementById('import-source-path').addEventListener('blur', scanSourceFolder);
 }
 
