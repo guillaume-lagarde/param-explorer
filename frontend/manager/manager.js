@@ -643,7 +643,6 @@ function renderParamsTable()
   dlg.innerHTML = '';
   for (const g of [...groups].sort()) dlg.appendChild(el('option', {value: g}));
 
-  renderCandidatesSelect();
   updateParamStatuses();
 }
 
@@ -675,23 +674,6 @@ function overridesToNeutralize()
 {
   const names = new Set(activeRows().filter(r => (r.path ?? '') === '').map(r => r.prop));
   return importState.overrides.filter(o => o.single && o.neutralize && names.has(o.name)).map(o => o.id);
-}
-
-// ------------------------------------------------------------
-function renderCandidatesSelect()
-{
-  const select = document.getElementById('import-params-add');
-  select.innerHTML = '';
-  select.appendChild(el('option', {value: '', text: importState.candidates.length
-    ? `Add a non-annotated variable… (${importState.candidates.length})`
-    : 'No other variable found'}));
-  if (importState.candidates.length > 1)
-    select.appendChild(el('option', {value: '*', text: `All (${importState.candidates.length})`}));
-  importState.candidates.forEach((c, i) => {
-    const target = c.path ? `${c.path}.${c.prop}` : c.prop;
-    select.appendChild(el('option', {value: String(i), text: `${target} (= ${c.init}) — ${c.file}:${c.line}`}));
-  });
-  select.disabled = importState.candidates.length === 0;
 }
 
 // ------------------------------------------------------------
@@ -769,24 +751,6 @@ function showParamsStep()
 }
 
 // ------------------------------------------------------------
-function handleAddCandidate(e)
-{
-  const i = e.target.value;
-  if (i === '') return;
-  const added = i === '*' ? importState.candidates.splice(0) : importState.candidates.splice(+i, 1);
-  for (const candidate of added)
-  {
-    candidate.enabled = true;
-    importState.rows.push(candidate);
-  }
-  renderParamsTable();
-
-  const lastRow = document.querySelector('#import-params-table tbody tr:last-child');
-  lastRow?.scrollIntoView({block: 'nearest'});
-  lastRow?.querySelector('input[type="text"]')?.focus();
-}
-
-// ------------------------------------------------------------
 // Step 2 -> 3 : import with the validated parameters
 async function handleImportConfirm()
 {
@@ -857,7 +821,6 @@ function initImportModal()
 
   document.getElementById('btn-import-back').addEventListener('click', () => setImportStep('form'));
   document.getElementById('btn-import-confirm').addEventListener('click', handleImportConfirm);
-  document.getElementById('import-params-add').addEventListener('change', handleAddCandidate);
 
   document.getElementById('import-form').addEventListener('submit', handleImportSubmit);
   document.getElementById('import-source-path').addEventListener('blur', scanSourceFolder);

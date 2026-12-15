@@ -482,11 +482,6 @@ dialog#import-modal .import-params-table select
     margin-top:                 12px;
 }
 
-dialog#import-modal .import-params-footer select
-{
-    width:                      auto;
-    max-width:                  50%;
-}
 
 .import-params-status
 {
