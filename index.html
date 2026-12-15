@@ -72,6 +72,20 @@
                 <span id="import-params-status" class="import-params-status"></span>
             </div>
 
+            <div id="import-params-overrides" class="import-box import-box-warnings" hidden>
+                <h3>Lines that overwrite explored variables</h3>
+                <p class="import-box-hint">
+                    They run after the tool has set the values, so these values would be lost.
+                    Checked lines are commented out in the imported copy (the source project is not modified).
+                </p>
+                <ul id="import-params-overrides-list" class="import-overrides-list"></ul>
+            </div>
+
+            <div id="import-params-notes" class="import-box import-box-warnings" hidden>
+                <h3>About this sketch</h3>
+                <ul id="import-params-notes-list"></ul>
+            </div>
+
             <div id="import-params-error" class="import-error" hidden></div>
 
             <div class="import-actions">

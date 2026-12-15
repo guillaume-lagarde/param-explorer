@@ -145,6 +145,17 @@ Instead of duplicating the template by hand, you can import an existing *p5js* s
 3. Click ```Analyze``` : the scripts of the project are scanned for ```// @explore``` annotations (see below) and the detected parameters are listed in a table, one row per parameter. You can enable / disable, fix or complete each row (type, range or choices, label, group, path) and add variables that were not annotated.
 4. Validate : the project is copied and its ```sketch.js``` is generated with the matching ```setParameters()``` declaration.
 
+A plain *p5js* sketch in global mode is adapted without rewriting it :
+- the size given to ```createCanvas()``` in ```setup()``` is captured and used for the tool's canvases (no canvas is created by the sketch itself). Style calls made in ```setup()``` (```colorMode()```, ```angleMode()```, ```background()```...) are replayed before each drawing.
+- ```setup()``` runs again for each new artwork (```setupArtwork(newSeed)```), after ```randomSeed()``` / ```noiseSeed()``` are called with the artwork's seed. The seed is saved with each image (```getArtworkData()``` / ```setArtworkData()```, unless the sketch defines them).
+- while ```draw()``` runs, p5's global functions and variables (```background()```, ```translate()```, ```width```...) point to the tool's canvas, so the code doesn't need ```sketch.``` prefixes.
+- event handlers (```mousePressed()```, ```keyPressed()```, ```windowResized()```...) are renamed with an ```Original``` suffix and are not called.
+- variables declared together (```var a = 1, b = 2;```) are offered one by one, annotated with the detached form.
+- when ```draw()``` sets an explored variable itself (```M = random(0, 20);```), the line would overwrite the value chosen by the tool : the analysis lists these lines and comments them out in the imported copy (```// [ParamExplorer] ...```). Variables drawn this way are added as parameters right away, with the bounds of ```random()``` as range.
+- scripts and stylesheets loaded from a CDN are kept, except *p5.js* itself.
+
+See ```frontend/paramExplorer/importedSketch.js``` for the details.
+
 Projects can be removed from the gallery, they are moved to ```backend/data/trash```.
 
 ### @explore annotations

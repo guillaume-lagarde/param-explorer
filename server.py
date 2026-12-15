@@ -695,6 +695,7 @@ async def handle_projects_import(request: web.Request):
     index_filename = data.get("index_filename") or "index.html"
     p5js_project = data.get("p5js_project", True)
     parameters = data.get("parameters")  # validated rows from the import table (optional)
+    neutralize = data.get("neutralize")  # "file:line" assignments to comment out (optional)
     if folder_name is None or source_path is None:
         return web.json_response(
             {"status": "error", "message": "'folder_name' or 'source_path' not set"},
@@ -703,7 +704,7 @@ async def handle_projects_import(request: web.Request):
 
     try:
         result = import_project(
-            folder_name, source_path, index_filename, bool(p5js_project), parameters
+            folder_name, source_path, index_filename, bool(p5js_project), parameters, neutralize
         )
     except ValueError as e:
         return web.json_response({"status": "error", "message": str(e)}, status=400)

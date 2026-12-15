@@ -155,7 +155,7 @@ async function refreshGallery()
 
 // ------------------------------------------------------------
 // Import state : rows of the parameters table (see backend/explore_annotations.py)
-let importState = {rows: [], candidates: []};
+let importState = {rows: [], candidates: [], overrides: []};
 
 // ------------------------------------------------------------
 function setImportStep(step)
@@ -187,7 +187,7 @@ function resetImportModal()
   submitBtn.disabled = false;
   submitBtn.textContent = 'Analyze';
 
-  importState = {rows: [], candidates: []};
+  importState = {rows: [], candidates: [], overrides: []};
 }
 
 // ------------------------------------------------------------
@@ -371,9 +371,21 @@ async function handleImportSubmit(e)
     importState = {
       rows: data.parameters,
       candidates: data.candidates,
+      overrides: data.overrides || [],
       filesScanned: data.files_scanned,
       scanWarnings: data.warnings || [],
     };
+
+    // Variables drawn at random in draw() are the ones the sketch explores
+    // by itself : offered as parameters right away
+    const drawn = new Set(importState.overrides.filter(o => o.neutralize && o.random_range).map(o => o.name));
+    importState.candidates = importState.candidates.filter(c => {
+      if (c.path !== '' || !drawn.has(c.prop)) return true;
+      c.enabled = true;
+      importState.rows.push(c);
+      return false;
+    });
+
     showParamsStep();
   }
   catch (e)
@@ -523,8 +535,8 @@ function sourceLabel(row)
   let s = `${row.file}:${row.decl_line || row.line}`;
   if (row.prop && row.prop !== (row.key || '').trim()) s += ` · prop ${row.prop}`;
   else if (row.decl === 'this') s += ' · this.';
+  else if (row.decl === 'detached' || row.detached) s += ' · detached';
   else if (row.decl === 'let' || row.decl === 'var') s += ` · ${row.decl}`;
-  else if (row.decl === 'detached') s += ' · detached';
   if (!row.annotated) s += ' · added';
   return s;
 }
@@ -636,6 +648,36 @@ function renderParamsTable()
 }
 
 // ------------------------------------------------------------
+// Assignments of explored global variables found in functions (scan
+// 'overrides') : only those of the variables currently imported are shown
+function renderOverrides()
+{
+  const names = new Set(activeRows().filter(r => (r.path ?? '') === '').map(r => r.prop));
+  const shown = importState.overrides.filter(o => names.has(o.name));
+  const list = document.getElementById('import-params-overrides-list');
+  list.innerHTML = '';
+  for (const o of shown)
+  {
+    const chk = el('input', {type: 'checkbox', checked: o.single && o.neutralize, disabled: !o.single});
+    chk.addEventListener('change', () => { o.neutralize = chk.checked; });
+    list.appendChild(el('li', {}, el('label', {
+      title: o.single ? '' : 'Not a single statement on its line : comment it out by hand if needed',
+    }, [
+      chk,
+      el('code', {text: o.code}),
+      el('span', {class: 'src', text: `${o.file}:${o.line}${o.func ? ` · in ${o.func}()` : ''}`}),
+    ])));
+  }
+  document.getElementById('import-params-overrides').hidden = shown.length === 0;
+}
+
+function overridesToNeutralize()
+{
+  const names = new Set(activeRows().filter(r => (r.path ?? '') === '').map(r => r.prop));
+  return importState.overrides.filter(o => o.single && o.neutralize && names.has(o.name)).map(o => o.id);
+}
+
+// ------------------------------------------------------------
 function renderCandidatesSelect()
 {
   const select = document.getElementById('import-params-add');
@@ -643,6 +685,8 @@ function renderCandidatesSelect()
   select.appendChild(el('option', {value: '', text: importState.candidates.length
     ? `Add a non-annotated variable… (${importState.candidates.length})`
     : 'No other variable found'}));
+  if (importState.candidates.length > 1)
+    select.appendChild(el('option', {value: '*', text: `All (${importState.candidates.length})`}));
   importState.candidates.forEach((c, i) => {
     const target = c.path ? `${c.path}.${c.prop}` : c.prop;
     select.appendChild(el('option', {value: String(i), text: `${target} (= ${c.init}) — ${c.file}:${c.line}`}));
@@ -699,6 +743,7 @@ function updateParamStatuses()
   document.getElementById('btn-import-confirm').textContent =
     n ? `Import with ${n} parameter${n > 1 ? 's' : ''}` : 'Import without parameters';
 
+  renderOverrides();
   return nErrors;
 }
 
@@ -707,23 +752,18 @@ function showParamsStep()
 {
   setImportStep('params');
 
-  const nAnnotated = importState.rows.length;
+  const nAnnotated = importState.rows.filter(r => r.annotated).length;
+  const nAdded = importState.rows.length - nAnnotated;
   const files = importState.filesScanned || [];
   document.getElementById('import-params-summary').textContent =
     `${nAnnotated} @explore annotation${nAnnotated > 1 ? 's' : ''} found in ${files.length} script${files.length > 1 ? 's' : ''}` +
     (files.length ? ` (${files.join(', ')})` : '') +
+    (nAdded ? `, ${nAdded} variable${nAdded > 1 ? 's' : ''} drawn at random in draw() added` : '') +
     '. Complete or uncheck the rows in red, then import. Hover a status to see all its notes.';
 
-  const errorBox = document.getElementById('import-params-error');
-  if (importState.scanWarnings.length)
-  {
-    errorBox.textContent = importState.scanWarnings.join(' · ');
-    errorBox.hidden = false;
-  }
-  else
-  {
-    errorBox.hidden = true;
-  }
+  document.getElementById('import-params-error').hidden = true;
+  fillList(document.getElementById('import-params-notes-list'), importState.scanWarnings);
+  document.getElementById('import-params-notes').hidden = importState.scanWarnings.length === 0;
 
   renderParamsTable();
 }
@@ -733,9 +773,12 @@ function handleAddCandidate(e)
 {
   const i = e.target.value;
   if (i === '') return;
-  const [candidate] = importState.candidates.splice(+i, 1);
-  candidate.enabled = true;
-  importState.rows.push(candidate);
+  const added = i === '*' ? importState.candidates.splice(0) : importState.candidates.splice(+i, 1);
+  for (const candidate of added)
+  {
+    candidate.enabled = true;
+    importState.rows.push(candidate);
+  }
   renderParamsTable();
 
   const lastRow = document.querySelector('#import-params-table tbody tr:last-child');
@@ -772,6 +815,7 @@ async function handleImportConfirm()
       body: JSON.stringify({
         ...values,
         parameters: importState.rows.filter(r => !isIgnoredRow(r)),
+        neutralize: overridesToNeutralize(),
       }),
     });
     const data = await response.json();
