@@ -663,13 +663,17 @@ def _apply_annotation_edits(text: str, file_value: str, rows: list, warnings: li
     return text
 
 
-def _neutralize_assignments(text: str, file_value: str, rows: list, neutralize: set, warnings: list) -> str:
-    """Comments out the lines of `neutralize` ("file:line" ids from the scan)
-    that still assign an explored global variable in a function."""
-    if not neutralize:
-        return text
+def _neutralize_assignments(text: str, file_value: str, rows: list, neutralize, warnings: list) -> str:
+    """Comments out the lines assigning an explored global variable in a
+    function. `neutralize` : "file:line" ids chosen in the import dialog, or
+    None for the default choice (single assignments in draw(), as the scan
+    proposes them)."""
     names = {r["prop"] for r in rows if (r.get("path") or "") == "" and r.get("prop")}
+    if not names:
+        return text
     found = {a["id"]: a for a in find_assignments(text, file_value, names)}
+    if neutralize is None:
+        neutralize = {id_ for id_, a in found.items() if a["single"] and a["func"] == "draw"}
     lines = []
     for id_ in sorted(neutralize):
         if not id_.startswith(file_value + ":"):
@@ -722,10 +726,12 @@ def import_project(
         params_rows = _sanitize_rows(parameters)
         enabled_rows = _check_rows(params_rows)
 
-    # "file:line" ids of the lines assigning explored variables to comment out
-    if neutralize is not None and not isinstance(neutralize, list):
-        raise ValueError("'neutralize' must be a list")
-    neutralize = {str(x) for x in (neutralize or [])}
+    # "file:line" ids of the lines assigning explored variables to comment
+    # out ; None (not given) = the default choice, made per file
+    if neutralize is not None:
+        if not isinstance(neutralize, list):
+            raise ValueError("'neutralize' must be a list")
+        neutralize = {str(x) for x in neutralize}
 
     title = (scanner.title or "").strip() or folder_name.replace("-", " ").replace("_", " ").title()
 
@@ -772,6 +778,7 @@ def import_project(
             os.makedirs(os.path.dirname(dest_abs), exist_ok=True)
             if ref["tag"] == "script" and (
                 any(r.get("file") == value for r in annotation_rows)
+                or neutralize is None
                 or any(n.startswith(value + ":") for n in neutralize)
             ):
                 with open(source_abs, "r", encoding="utf-8") as f:
