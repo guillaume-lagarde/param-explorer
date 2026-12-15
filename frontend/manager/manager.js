@@ -410,8 +410,9 @@ async function handleImportSubmit(e)
 // ------------------------------------------------------------
 function updateSubmitLabel()
 {
-  document.getElementById('btn-import-submit').textContent =
-    document.getElementById('import-p5js').checked ? 'Analyze' : 'Import';
+  const p5js = document.getElementById('import-p5js').checked;
+  document.getElementById('btn-import-submit').textContent = p5js ? 'Analyze' : 'Import';
+  document.getElementById('import-p5js-hint').hidden = p5js;
 }
 
 // ------------------------------------------------------------
