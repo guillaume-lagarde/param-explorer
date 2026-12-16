@@ -296,6 +296,47 @@ dialog#import-modal select
     padding-left:                18px;
 }
 
+.import-checkbox-hint
+{
+    margin:                     4px 0 0 24px;
+    font-size:                  0.85em;
+    opacity:                    0.6;
+}
+
+.import-box h3
+{
+    margin:                     0 0 6px 0;
+    font-size:                  1em;
+}
+
+.import-box-hint
+{
+    margin:                     0 0 6px 0;
+    opacity:                    0.7;
+}
+
+.import-overrides-list
+{
+    list-style:                 none;
+}
+
+.import-overrides-list label
+{
+    display:                    flex;
+    align-items:                baseline;
+    gap:                        8px;
+}
+
+.import-overrides-list code
+{
+    white-space:                pre;
+}
+
+.import-overrides-list .src
+{
+    opacity:                    0.6;
+}
+
 /* —————— IMPORT : PARAMETERS TABLE —————— */
 
 dialog#import-modal.wide
@@ -448,11 +489,6 @@ dialog#import-modal .import-params-table select
     margin-top:                 12px;
 }
 
-dialog#import-modal .import-params-footer select
-{
-    width:                      auto;
-    max-width:                  50%;
-}
 
 .import-params-status
 {

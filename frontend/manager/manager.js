@@ -155,7 +155,7 @@ async function refreshGallery()
 
 // ------------------------------------------------------------
 // Import state : rows of the parameters table (see backend/explore_annotations.py)
-let importState = {rows: [], candidates: []};
+let importState = {rows: [], candidates: [], overrides: []};
 
 // ------------------------------------------------------------
 function setImportStep(step)
@@ -185,9 +185,9 @@ function resetImportModal()
 
   const submitBtn = document.getElementById('btn-import-submit');
   submitBtn.disabled = false;
-  submitBtn.textContent = 'Analyze';
+  updateSubmitLabel();
 
-  importState = {rows: [], candidates: []};
+  importState = {rows: [], candidates: [], overrides: []};
 }
 
 // ------------------------------------------------------------
@@ -351,10 +351,27 @@ async function handleImportSubmit(e)
   const values = getImportFormValues();
 
   submitBtn.disabled = true;
-  submitBtn.textContent = 'Analyzing…';
+  submitBtn.textContent = values.p5js_project ? 'Analyzing…' : 'Importing…';
 
   try
   {
+    // Not a p5.js sketch to adapt : the project's files are copied around
+    // the empty template, nothing to analyze, the user writes the rest
+    if (!values.p5js_project)
+    {
+      const response = await fetch('/projects/import', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(values),
+      });
+      const data = await response.json();
+      if (data.status !== 'ok')
+        throw new Error(data.message || 'import failed');
+      showImportResults(data);
+      refreshGallery();
+      return;
+    }
+
     const response = await fetch('/projects/scan', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -371,9 +388,11 @@ async function handleImportSubmit(e)
     importState = {
       rows: data.parameters,
       candidates: data.candidates,
+      overrides: data.overrides || [],
       filesScanned: data.files_scanned,
       scanWarnings: data.warnings || [],
     };
+
     showParamsStep();
   }
   catch (e)
@@ -384,8 +403,16 @@ async function handleImportSubmit(e)
   finally
   {
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Analyze';
+    updateSubmitLabel();
   }
+}
+
+// ------------------------------------------------------------
+function updateSubmitLabel()
+{
+  const p5js = document.getElementById('import-p5js').checked;
+  document.getElementById('btn-import-submit').textContent = p5js ? 'Analyze' : 'Import';
+  document.getElementById('import-p5js-hint').hidden = p5js;
 }
 
 // ------------------------------------------------------------
@@ -523,8 +550,8 @@ function sourceLabel(row)
   let s = `${row.file}:${row.decl_line || row.line}`;
   if (row.prop && row.prop !== (row.key || '').trim()) s += ` · prop ${row.prop}`;
   else if (row.decl === 'this') s += ' · this.';
+  else if (row.decl === 'detached' || row.detached) s += ' · detached';
   else if (row.decl === 'let' || row.decl === 'var') s += ` · ${row.decl}`;
-  else if (row.decl === 'detached') s += ' · detached';
   if (!row.annotated) s += ' · added';
   return s;
 }
@@ -631,23 +658,37 @@ function renderParamsTable()
   dlg.innerHTML = '';
   for (const g of [...groups].sort()) dlg.appendChild(el('option', {value: g}));
 
-  renderCandidatesSelect();
   updateParamStatuses();
 }
 
 // ------------------------------------------------------------
-function renderCandidatesSelect()
+// Assignments of explored global variables found in functions (scan
+// 'overrides') : only those of the variables currently imported are shown
+function renderOverrides()
 {
-  const select = document.getElementById('import-params-add');
-  select.innerHTML = '';
-  select.appendChild(el('option', {value: '', text: importState.candidates.length
-    ? `Add a non-annotated variable… (${importState.candidates.length})`
-    : 'No other variable found'}));
-  importState.candidates.forEach((c, i) => {
-    const target = c.path ? `${c.path}.${c.prop}` : c.prop;
-    select.appendChild(el('option', {value: String(i), text: `${target} (= ${c.init}) — ${c.file}:${c.line}`}));
-  });
-  select.disabled = importState.candidates.length === 0;
+  const names = new Set(activeRows().filter(r => (r.path ?? '') === '').map(r => r.prop));
+  const shown = importState.overrides.filter(o => names.has(o.name));
+  const list = document.getElementById('import-params-overrides-list');
+  list.innerHTML = '';
+  for (const o of shown)
+  {
+    const chk = el('input', {type: 'checkbox', checked: o.single && o.neutralize, disabled: !o.single});
+    chk.addEventListener('change', () => { o.neutralize = chk.checked; });
+    list.appendChild(el('li', {}, el('label', {
+      title: o.single ? '' : 'Not a single statement on its line : comment it out by hand if needed',
+    }, [
+      chk,
+      el('code', {text: o.code}),
+      el('span', {class: 'src', text: `${o.file}:${o.line}${o.func ? ` · in ${o.func}()` : ''}`}),
+    ])));
+  }
+  document.getElementById('import-params-overrides').hidden = shown.length === 0;
+}
+
+function overridesToNeutralize()
+{
+  const names = new Set(activeRows().filter(r => (r.path ?? '') === '').map(r => r.prop));
+  return importState.overrides.filter(o => o.single && o.neutralize && names.has(o.name)).map(o => o.id);
 }
 
 // ------------------------------------------------------------
@@ -699,6 +740,7 @@ function updateParamStatuses()
   document.getElementById('btn-import-confirm').textContent =
     n ? `Import with ${n} parameter${n > 1 ? 's' : ''}` : 'Import without parameters';
 
+  renderOverrides();
   return nErrors;
 }
 
@@ -714,33 +756,11 @@ function showParamsStep()
     (files.length ? ` (${files.join(', ')})` : '') +
     '. Complete or uncheck the rows in red, then import. Hover a status to see all its notes.';
 
-  const errorBox = document.getElementById('import-params-error');
-  if (importState.scanWarnings.length)
-  {
-    errorBox.textContent = importState.scanWarnings.join(' · ');
-    errorBox.hidden = false;
-  }
-  else
-  {
-    errorBox.hidden = true;
-  }
+  document.getElementById('import-params-error').hidden = true;
+  fillList(document.getElementById('import-params-notes-list'), importState.scanWarnings);
+  document.getElementById('import-params-notes').hidden = importState.scanWarnings.length === 0;
 
   renderParamsTable();
-}
-
-// ------------------------------------------------------------
-function handleAddCandidate(e)
-{
-  const i = e.target.value;
-  if (i === '') return;
-  const [candidate] = importState.candidates.splice(+i, 1);
-  candidate.enabled = true;
-  importState.rows.push(candidate);
-  renderParamsTable();
-
-  const lastRow = document.querySelector('#import-params-table tbody tr:last-child');
-  lastRow?.scrollIntoView({block: 'nearest'});
-  lastRow?.querySelector('input[type="text"]')?.focus();
 }
 
 // ------------------------------------------------------------
@@ -772,6 +792,7 @@ async function handleImportConfirm()
       body: JSON.stringify({
         ...values,
         parameters: importState.rows.filter(r => !isIgnoredRow(r)),
+        neutralize: overridesToNeutralize(),
       }),
     });
     const data = await response.json();
@@ -813,9 +834,9 @@ function initImportModal()
 
   document.getElementById('btn-import-back').addEventListener('click', () => setImportStep('form'));
   document.getElementById('btn-import-confirm').addEventListener('click', handleImportConfirm);
-  document.getElementById('import-params-add').addEventListener('change', handleAddCandidate);
 
   document.getElementById('import-form').addEventListener('submit', handleImportSubmit);
+  document.getElementById('import-p5js').addEventListener('change', updateSubmitLabel);
   document.getElementById('import-source-path').addEventListener('blur', scanSourceFolder);
 }
 

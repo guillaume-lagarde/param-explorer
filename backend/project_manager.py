@@ -15,6 +15,10 @@ from backend.explore_annotations import (
     render_groups,
     render_annotation,
     rewrite_annotations,
+    find_assignments,
+    apply_random_hints,
+    neutralize_lines,
+    function_code,
 )
 
 # ------------------------------------------------------------
@@ -52,8 +56,10 @@ def _render_project_index_html(title: str, project_tags: str) -> str:
     return content
 
 # ------------------------------------------------------------
-# Appended to the copied entry script; USER_SKETCH_ID placeholder only, all
-# other braces are doubled since this is used with str.format().
+# Appended to the copied entry script (str.format() : braces doubled). The
+# sketch's setup() / draw() were renamed setupOriginal() /
+# drawOriginal() ; frontend/paramExplorer/importedSketch.js captures
+# their createCanvas() and redirects their p5 calls to the tool's canvases.
 BOILERPLATE_SUFFIX = """
 
 // --- ParamExplorer scaffolding (auto-generated, review before use) ---
@@ -61,26 +67,45 @@ const USER_SKETCH_ID = '{sketch_id}';
 let paramExplorer;
 
 async function setup() {{
-  noLoop(); noCanvas(); // TODO: need a real canvas? call createCanvas(...) here if so
-  if (typeof setupOriginal === 'function') setupOriginal();
+  noLoop();
+  setupArtwork(true); // runs the sketch's setup() : its createCanvas() gives the canvas size
+  noCanvas();
 
   paramExplorer = (new ParamExplorer(USER_SKETCH_ID)).setParameters({{
 {parameters_block}
   }}){groups_block}.finalize();
 
   await paramExplorer.update();
-  await createUI(paramExplorer);
+  await createUI(paramExplorer, {{'viewCanvas' : ImportedSketch.viewCanvas()}});
 }}
 
+// Called for each new artwork, before the parameters values are set
 function setupArtwork(newSeed=false) {{
-  if (typeof setupArtworkOriginal === 'function') return setupArtworkOriginal(newSeed) ?? globalThis;
+  ImportedSketch.newArtwork(newSeed); // randomSeed() + noiseSeed()
+  if (typeof setupOriginal === 'function') ImportedSketch.captureSetup(() => setupOriginal(newSeed));
   return globalThis;
 }}
 
+// Draws on the tool's canvas : p5 calls of the sketch go to `sketch`
 async function drawArtwork(sketch) {{
-  if (typeof drawArtworkOriginal === 'function') await drawArtworkOriginal(sketch);
+  if (typeof drawOriginal === 'function') await ImportedSketch.draw(sketch, () => drawOriginal(sketch));
 }}
+{artwork_data_block}"""
+
+# Saved with each image so the artwork can be drawn again (seed). Only
+# generated when the sketch doesn't define them itself.
+ARTWORK_DATA_BLOCK = """
+function getArtworkData() {{ return ImportedSketch.getData(); }}
+function setArtworkData(data) {{ ImportedSketch.setData(data); }}
 """
+
+# p5 event handlers : renamed so p5 doesn't call them in the tool page
+# (a mousePressed() calling redraw() would draw on the hidden global canvas)
+P5_EVENT_HANDLERS = (
+    "mousePressed", "mouseReleased", "mouseClicked", "doubleClicked", "mouseMoved", "mouseDragged",
+    "mouseWheel", "keyPressed", "keyReleased", "keyTyped", "touchStarted", "touchMoved", "touchEnded",
+    "windowResized", "deviceMoved", "deviceTurned", "deviceShaken",
+)
 
 # ------------------------------------------------------------
 # When the source project isn't treated as a p5.js sketch to wrap, sketch.js
@@ -153,13 +178,14 @@ class _TitleScanner(HTMLParser):
 
 # ------------------------------------------------------------
 class _ProjectHTMLScanner(HTMLParser):
-    """Collects <title>, local (non-http/data) script/link/img references in
-    document order, and whether <body> contains anything beyond <script> tags."""
+    """Collects <title>, script/link/img references in document order (local
+    ones, and remote script / stylesheet ones : CDN libraries), and whether
+    <body> contains anything beyond <script> tags."""
 
     def __init__(self):
         super().__init__()
         self.title = None
-        self.local_refs = []  # ordered list of {"tag": "script"/"link"/"img", "value": str}
+        self.refs = []  # ordered list of {"tag": "script"/"link"/"img", "value": str, "remote": bool}
         self.body_has_extra_content = False
         self._in_title = False
         self._in_body = False
@@ -174,7 +200,7 @@ class _ProjectHTMLScanner(HTMLParser):
             return
         elif tag in ("script", "img") and attrs.get("src"):
             self._maybe_record(tag, attrs["src"])
-        elif tag == "link" and attrs.get("href"):
+        elif tag == "link" and attrs.get("href") and "stylesheet" in (attrs.get("rel") or "stylesheet").lower():
             self._maybe_record(tag, attrs["href"])
 
         if self._in_body and tag != "script":
@@ -192,9 +218,17 @@ class _ProjectHTMLScanner(HTMLParser):
         elif self._in_body and data.strip():
             self.body_has_extra_content = True
 
+    @property
+    def local_refs(self):
+        return [r for r in self.refs if not r["remote"]]
+
     def _maybe_record(self, tag, value):
-        if not value.startswith(("http://", "https://", "//", "data:")):
-            self.local_refs.append({"tag": tag, "value": value})
+        if value.startswith("data:"):
+            return
+        remote = value.startswith(("http://", "https://", "//"))
+        if remote and tag == "img":
+            return
+        self.refs.append({"tag": tag, "value": value, "remote": remote})
 
 
 # ------------------------------------------------------------
@@ -417,20 +451,20 @@ def _analyze_source(source_path: str, index_filename: str, p5js_project: bool) -
     # local ref is just copied and re-referenced as-is, and sketch.js is
     # always the untouched __template__ skeleton.
     entry_ref = None
-    other_refs = scanner.local_refs
+    other_refs = scanner.refs
 
     if p5js_project:
         entry_index = None
-        for i in range(len(scanner.local_refs) - 1, -1, -1):
-            if scanner.local_refs[i]["tag"] == "script":
+        for i in range(len(scanner.refs) - 1, -1, -1):
+            if scanner.refs[i]["tag"] == "script" and not scanner.refs[i]["remote"]:
                 entry_index = i
                 break
         if entry_index is None:
             raise ValueError(
                 "no local <script> tag found in source index.html; cannot determine entry point"
             )
-        entry_ref = scanner.local_refs[entry_index]
-        other_refs = [ref for i, ref in enumerate(scanner.local_refs) if i != entry_index]
+        entry_ref = scanner.refs[entry_index]
+        other_refs = [ref for i, ref in enumerate(scanner.refs) if i != entry_index]
 
     skipped_libs = [ref["value"] for ref in other_refs if ref["tag"] == "script" and _is_p5_lib(ref["value"])]
     other_refs = [ref for ref in other_refs if not (ref["tag"] == "script" and _is_p5_lib(ref["value"]))]
@@ -443,7 +477,7 @@ def _scripts_to_scan(source_path: str, analysis: dict) -> list:
     imported project, i.e. that may hold @explore annotations."""
     out = []
     for ref in analysis["other_refs"]:
-        if ref["tag"] != "script":
+        if ref["tag"] != "script" or ref["remote"]:
             continue
         source_abs = os.path.normpath(os.path.join(source_path, ref["value"]))
         if not os.path.isfile(source_abs) or _looks_like_sketch_entry(source_abs):
@@ -457,19 +491,73 @@ def _scripts_to_scan(source_path: str, analysis: dict) -> list:
     return out
 
 
-def _scan_files(files: list) -> tuple:
-    rows, candidates, errors = [], [], []
+def _read_files(files: list, errors: list) -> list:
+    texts = []
     for value, source_abs in files:
         try:
             with open(source_abs, "r", encoding="utf-8") as f:
-                text = f.read()
+                texts.append((value, f.read()))
         except Exception as e:
             errors.append(f"could not read {value}: {e}")
-            continue
+    return texts
+
+
+def _scan_files(files: list) -> tuple:
+    rows, candidates, errors = [], [], []
+    texts = _read_files(files, errors)
+    for value, text in texts:
         r, c = scan_source(text, value)
         rows.extend(r)
         candidates.extend(c)
-    return rows, candidates, errors
+
+    # Explored global variables assigned in a function (e.g. draw() drawing
+    # its own random values) : listed so they can be neutralized, and their
+    # random(a, b) gives a range
+    names = {r["prop"] for r in rows + candidates if r.get("path") == "" and r.get("prop")}
+    assignments = []
+    for value, text in texts:
+        assignments.extend(find_assignments(text, value, names))
+    apply_random_hints(rows + candidates, assignments)
+    for a in assignments:
+        # draw() runs after the tool has set the values : overwriting them
+        # there defeats the exploration. setup() runs before, harmless.
+        a["neutralize"] = a["single"] and a["func"] == "draw"
+    return rows, candidates, assignments, errors
+
+
+# ------------------------------------------------------------
+_DOM_CREATE_RE = re.compile(
+    r"\b(createSlider|createButton|createInput|createSelect|createCheckbox|createRadio|createDiv|"
+    r"createP|createSpan|createImg|createA|createElement|createFileInput|createColorPicker|"
+    r"createVideo|createCapture|createAudio)\s*\("
+)
+_CREATE_CANVAS_RE = re.compile(r"\bcreateCanvas\s*\(([^;]*)\)")
+
+
+def _sketch_notes(text: str, file: str) -> list:
+    """What the tool can't adapt on its own in a p5.js entry script."""
+    notes = []
+    funcs = function_code(text)
+    setup = funcs.get("setup", "")
+    draw = funcs.get("draw", "")
+
+    m = _CREATE_CANVAS_RE.search(setup)
+    if m and "WEBGL" in m.group(1):
+        notes.append(f"{file} : createCanvas(..., WEBGL) — the tool draws on 2D canvases")
+    if m and re.search(r"\bwindow(Width|Height)\b", m.group(1)):
+        notes.append(f"{file} : the canvas size depends on the window (windowWidth / windowHeight) — "
+                     f"the size at import time will be used")
+    dom = sorted(set(_DOM_CREATE_RE.findall(setup)))
+    if dom:
+        notes.append(f"{file} : setup() creates DOM elements ({', '.join(dom)}) — setup() runs again "
+                     f"for each new artwork, they would be created several times")
+    if re.search(r"\b(frameCount|millis|deltaTime)\b", draw):
+        notes.append(f"{file} : draw() uses frameCount / millis() — the tool draws one still frame per artwork")
+    handlers = [h for h in P5_EVENT_HANDLERS if h in funcs]
+    if handlers:
+        notes.append(f"{file} : {', '.join(h + '()' for h in handlers)} renamed with an 'Original' suffix — "
+                     f"not called in the tool")
+    return notes
 
 
 # ------------------------------------------------------------
@@ -478,24 +566,31 @@ def scan_project(source_path: str, index_filename: str = "index.html", p5js_proj
     annotations (rows), plus non-annotated candidates, for the import UI."""
     analysis = _analyze_source(source_path, index_filename, p5js_project)
     files = _scripts_to_scan(source_path, analysis)
-    rows, candidates, errors = _scan_files(files)
+    rows, candidates, assignments, errors = _scan_files(files)
 
     for row, issues in zip(rows, validate_rows(rows)):
         row["issues"] = issues
+
+    notes = []
+    if p5js_project and analysis["entry_ref"]:
+        entry = analysis["entry_ref"]["value"]
+        for value, text in _read_files([f for f in files if f[0] == entry], errors):
+            notes.extend(_sketch_notes(text, value))
 
     return {
         "title": (analysis["scanner"].title or "").strip(),
         "files_scanned": [value for value, _ in files],
         "parameters": rows,
         "candidates": candidates,
-        "warnings": errors,
+        "overrides": assignments,
+        "warnings": errors + notes,
     }
 
 
 # ------------------------------------------------------------
 _ROW_FIELDS = ("enabled", "key", "prop", "path", "inferred_path", "type", "range", "choices",
                "labels", "labels_range", "label", "group", "file", "line", "decl_line",
-               "annotated", "decl", "suggested")
+               "annotated", "decl", "suggested", "detached")
 
 
 def _sanitize_rows(parameters) -> list:
@@ -508,6 +603,7 @@ def _sanitize_rows(parameters) -> list:
         row = {k: p.get(k) for k in _ROW_FIELDS}
         row["enabled"] = bool(row["enabled"])
         row["annotated"] = bool(row["annotated"])
+        row["detached"] = bool(row["detached"])
         for k in ("key", "prop", "type", "choices", "labels", "labels_range", "label", "group", "file", "decl"):
             if row[k] is not None and not isinstance(row[k], str):
                 row[k] = str(row[k])
@@ -566,6 +662,38 @@ def _apply_annotation_edits(text: str, file_value: str, rows: list, warnings: li
     return text
 
 
+def _neutralize_assignments(text: str, file_value: str, rows: list, neutralize, warnings: list) -> str:
+    """Comments out the lines assigning an explored global variable in a
+    function. `neutralize` : "file:line" ids chosen in the import dialog, or
+    None for the default choice (single assignments in draw(), as the scan
+    proposes them)."""
+    names = {r["prop"] for r in rows if (r.get("path") or "") == "" and r.get("prop")}
+    if not names:
+        return text
+    found = {a["id"]: a for a in find_assignments(text, file_value, names)}
+    if neutralize is None:
+        neutralize = {id_ for id_, a in found.items() if a["single"] and a["func"] == "draw"}
+    lines = []
+    for id_ in sorted(neutralize):
+        if not id_.startswith(file_value + ":"):
+            continue
+        a = found.get(id_)
+        if a is None or not a["single"]:
+            warnings.append(f"{id_} : line not commented out (not a single assignment of an explored variable)")
+            continue
+        lines.append(a["line"])
+    if lines:
+        warnings.append(
+            f"{file_value} : {len(lines)} line(s) assigning explored variables commented out "
+            f"(marked '// [ParamExplorer]')"
+        )
+    return neutralize_lines(text, lines)
+
+
+def _rename_function(text: str, name: str, new_name: str) -> tuple:
+    return re.subn(rf"(?m)^(\s*)(async\s+)?function\s+{name}\s*\(", rf"\1\2function {new_name}(", text, count=1)
+
+
 # ------------------------------------------------------------
 def import_project(
     folder_name: str,
@@ -573,6 +701,7 @@ def import_project(
     index_filename: str = "index.html",
     p5js_project: bool = True,
     parameters=None,
+    neutralize=None,
 ) -> dict:
     folder_name = sanitize_folder_name(folder_name)
 
@@ -592,9 +721,19 @@ def import_project(
     # nothing generated (setParameters left with a TODO).
     params_rows = None
     enabled_rows = []
+    if not p5js_project:
+        # shell around the empty template : parameters are written by hand
+        parameters, neutralize = None, []
     if parameters is not None:
         params_rows = _sanitize_rows(parameters)
         enabled_rows = _check_rows(params_rows)
+
+    # "file:line" ids of the lines assigning explored variables to comment
+    # out ; None (not given) = the default choice, made per file
+    if neutralize is not None:
+        if not isinstance(neutralize, list):
+            raise ValueError("'neutralize' must be a list")
+        neutralize = {str(x) for x in neutralize}
 
     title = (scanner.title or "").strip() or folder_name.replace("-", " ").replace("_", " ").title()
 
@@ -602,6 +741,7 @@ def import_project(
         f"'{v}' not copied — p5.js is already loaded by ParamExplorer" for v in analysis["skipped_libs"]
     ]
     files_copied = []
+    files_kept_remote = []
     project_tag_lines = []
     n_setup = 0
     n_draw = 0
@@ -617,6 +757,11 @@ def import_project(
     try:
         for ref in other_refs:
             value = ref["value"]
+            if ref["remote"]:
+                # CDN library / stylesheet : kept as is (p5.js itself was skipped)
+                project_tag_lines.append(_render_project_tag(ref["tag"], value))
+                files_kept_remote.append(value)
+                continue
             dest_rel = _strip_leading_dotdot(value)
             source_abs = os.path.normpath(os.path.join(source_path, value))
             dest_abs = os.path.join(dest_dir, dest_rel)
@@ -633,9 +778,15 @@ def import_project(
                 continue
 
             os.makedirs(os.path.dirname(dest_abs), exist_ok=True)
-            if ref["tag"] == "script" and any(r.get("file") == value for r in annotation_rows):
+            if ref["tag"] == "script" and (
+                any(r.get("file") == value for r in annotation_rows)
+                or neutralize is None
+                or any(n.startswith(value + ":") for n in neutralize)
+            ):
                 with open(source_abs, "r", encoding="utf-8") as f:
                     text = f.read()
+                # line count kept : annotation rows still reference the right lines
+                text = _neutralize_assignments(text, value, enabled_rows, neutralize, warnings)
                 text = _apply_annotation_edits(text, value, annotation_rows, warnings)
                 with open(dest_abs, "w", encoding="utf-8") as f:
                     f.write(text)
@@ -646,6 +797,11 @@ def import_project(
             tag_line = _render_project_tag(ref["tag"], dest_rel)
             if tag_line is not None:
                 project_tag_lines.append(tag_line)
+                if ref["tag"] == "link":
+                    warnings.append(
+                        f"stylesheet '{value}' is loaded in the tool page : its rules also apply "
+                        f"to the ParamExplorer interface"
+                    )
             elif ref["tag"] == "img":
                 warnings.append(
                     f"image '{value}' copied but its <img> tag was not migrated "
@@ -663,6 +819,8 @@ def import_project(
                 sketch_content = f.read()
 
             # Annotations first : rows reference the original line numbers
+            # (neutralizing keeps the line count)
+            sketch_content = _neutralize_assignments(sketch_content, entry_value, enabled_rows, neutralize, warnings)
             sketch_content = _apply_annotation_edits(sketch_content, entry_value, annotation_rows, warnings)
 
             # Strip any pre-existing USER_SKETCH_ID declaration (e.g. the
@@ -672,29 +830,28 @@ def import_project(
             # declarations are a JS SyntaxError).
             sketch_content = _USER_SKETCH_ID_DECL_RE.sub("", sketch_content)
 
-            sketch_content, n_setup = re.subn(
-                r"(?m)^(\s*)function\s+setup\s*\(",
-                r"\1function setupOriginal(",
-                sketch_content,
-                count=1,
-            )
-            # setupArtwork(newSeed) defined by the sketch -> called by the generated one
-            sketch_content = re.sub(
-                r"(?m)^(\s*)function\s+setupArtwork\s*\(",
-                r"\1function setupArtworkOriginal(",
-                sketch_content,
-                count=1,
-            )
-            sketch_content, n_draw = re.subn(
-                r"(?m)^(\s*)function\s+draw\s*\(",
-                r"\1function drawArtworkOriginal(",
-                sketch_content,
-                count=1,
+            sketch_content, n_setup = _rename_function(sketch_content, "setup", "setupOriginal")
+            sketch_content, n_draw = _rename_function(sketch_content, "draw", "drawOriginal")
+            # A plain p5 sketch has neither : the generated ones replace them
+            for own in ("setupArtwork", "drawArtwork"):
+                if re.search(rf"(?m)^\s*(?:async\s+)?function\s+{own}\s*\(", sketch_content):
+                    warnings.append(
+                        f"{entry_value} : {own}() is already defined — the generated {own}() "
+                        f"comes after it and replaces it (import with p5.js unchecked to keep yours)"
+                    )
+            for handler in P5_EVENT_HANDLERS:
+                sketch_content, _ = _rename_function(sketch_content, handler, handler + "Original")
+
+            # getArtworkData() / setArtworkData() : the sketch's own, else the seed
+            defines_data = all(
+                re.search(rf"(?m)^\s*(?:async\s+)?function\s+{f}\s*\(", sketch_content)
+                for f in ("getArtworkData", "setArtworkData")
             )
             sketch_content += BOILERPLATE_SUFFIX.format(
                 sketch_id=folder_name,
                 parameters_block="\n".join(entry_lines) if entry_lines else "    // TODO: bind your parameters here",
                 groups_block=_groups_chain(group_lines),
+                artwork_data_block="" if defines_data else ARTWORK_DATA_BLOCK.format(),
             )
             params_injected = bool(entry_lines)
         else:
@@ -733,8 +890,8 @@ def import_project(
     else:
         todos.append("Bind your parameters in paramExplorer.setParameters({...}) in sketch.js")
     if p5js_project:
-        todos.append("Check the canvas policy in setup() (noCanvas() vs createCanvas(...))")
-        todos.append("Check that drawArtworkOriginal() runs correctly when called from drawArtwork(sketch)")
+        todos.append("Check that the artwork draws as in the original sketch (setup() now runs for each new "
+                     "artwork, before the parameters values are set)")
         if n_setup == 0:
             todos.append(
                 "No top-level 'function setup(' found in the source script — check the initialization manually"
@@ -744,7 +901,8 @@ def import_project(
                 "No top-level 'function draw(' found in the source script — check the rendering manually"
             )
     else:
-        todos.append("Implement the drawing logic in drawArtwork(sketch) (sketch.js starts from the generic template, empty)")
+        todos.append("Write setupArtwork() and drawArtwork(sketch) in sketch.js (it starts from the empty template), "
+                     "using the copied scripts")
 
     return {
         "folder_name": folder_name,
@@ -753,6 +911,7 @@ def import_project(
         "source_index_file": index_filename,
         "p5js_project": p5js_project,
         "files_copied": files_copied,
+        "files_kept_remote": files_kept_remote,
         "entry_script": {"source": entry_value, "dest": "sketch.js"} if p5js_project else None,
         "parameters": [
             {

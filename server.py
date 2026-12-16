@@ -57,6 +57,7 @@ logging.basicConfig(level=logging.INFO)
 # ------------------------------------------------------------
 # Global dictionary to store agents per session
 SESSIONS_AGENTS = {}  # dictionnary (session_id, agent_name) -> object agent
+SESSIONS_AGENTS_DEFS = {}  # (session_id, agent_name) -> parameters_def the agent was created with
 
 # ------------------------------------------------------------
 def open_db(session_id):
@@ -67,7 +68,11 @@ def open_db(session_id):
 
 def get_or_create_agent(session_id, agent_name, param_defs, force_new=False):
     key = (session_id, agent_name)
-    if (key in SESSIONS_AGENTS) and (not force_new):
+    # The parameters of a project can change while the server runs (project
+    # re-imported, setParameters() edited) and the browser keeps its session :
+    # an agent created with other parameters must be created again
+    defs_changed = param_defs is not None and SESSIONS_AGENTS_DEFS.get(key) != param_defs
+    if (key in SESSIONS_AGENTS) and (not force_new) and (not defs_changed):
         return SESSIONS_AGENTS[key]
 
     if agent_name not in mapping_agent_name_to_class:
@@ -75,6 +80,7 @@ def get_or_create_agent(session_id, agent_name, param_defs, force_new=False):
     AgentClass = mapping_agent_name_to_class[agent_name]
     agent = AgentClass(param_defs)
     SESSIONS_AGENTS[key] = agent
+    SESSIONS_AGENTS_DEFS[key] = param_defs
     return agent
 
 
@@ -695,6 +701,7 @@ async def handle_projects_import(request: web.Request):
     index_filename = data.get("index_filename") or "index.html"
     p5js_project = data.get("p5js_project", True)
     parameters = data.get("parameters")  # validated rows from the import table (optional)
+    neutralize = data.get("neutralize")  # "file:line" assignments to comment out (optional)
     if folder_name is None or source_path is None:
         return web.json_response(
             {"status": "error", "message": "'folder_name' or 'source_path' not set"},
@@ -703,7 +710,7 @@ async def handle_projects_import(request: web.Request):
 
     try:
         result = import_project(
-            folder_name, source_path, index_filename, bool(p5js_project), parameters
+            folder_name, source_path, index_filename, bool(p5js_project), parameters, neutralize
         )
     except ValueError as e:
         return web.json_response({"status": "error", "message": str(e)}, status=400)
@@ -783,6 +790,14 @@ if __name__ == "__main__":
         middlewares=[normalize_path_middleware(merge_slashes=True)],
         client_max_size=CLIENT_MAX_SIZE,
     )
+
+    # Scripts / pages are edited while the server runs : the browser must
+    # check them again on each load (it still gets a 304 when unchanged)
+    async def no_cache_code(request, response):
+        if request.path.endswith((".js", ".css", ".html", "/")):
+            response.headers["Cache-Control"] = "no-cache"
+
+    app.on_response_prepare.append(no_cache_code)
 
     app.router.add_get("/{path:.*}", file_handler)    
 
