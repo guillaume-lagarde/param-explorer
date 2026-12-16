@@ -58,7 +58,7 @@ def _render_project_index_html(title: str, project_tags: str) -> str:
 # ------------------------------------------------------------
 # Appended to the copied entry script (str.format() : braces doubled). The
 # sketch's setup() / draw() were renamed setupOriginal() /
-# drawArtworkOriginal() ; frontend/paramExplorer/importedSketch.js captures
+# drawOriginal() ; frontend/paramExplorer/importedSketch.js captures
 # their createCanvas() and redirects their p5 calls to the tool's canvases.
 BOILERPLATE_SUFFIX = """
 
@@ -83,13 +83,12 @@ async function setup() {{
 function setupArtwork(newSeed=false) {{
   ImportedSketch.newArtwork(newSeed); // randomSeed() + noiseSeed()
   if (typeof setupOriginal === 'function') ImportedSketch.captureSetup(() => setupOriginal(newSeed));
-  if (typeof setupArtworkOriginal === 'function') return setupArtworkOriginal(newSeed) ?? globalThis;
   return globalThis;
 }}
 
 // Draws on the tool's canvas : p5 calls of the sketch go to `sketch`
 async function drawArtwork(sketch) {{
-  if (typeof drawArtworkOriginal === 'function') await ImportedSketch.draw(sketch, () => drawArtworkOriginal(sketch));
+  if (typeof drawOriginal === 'function') await ImportedSketch.draw(sketch, () => drawOriginal(sketch));
 }}
 {artwork_data_block}"""
 
@@ -832,9 +831,14 @@ def import_project(
             sketch_content = _USER_SKETCH_ID_DECL_RE.sub("", sketch_content)
 
             sketch_content, n_setup = _rename_function(sketch_content, "setup", "setupOriginal")
-            # setupArtwork(newSeed) defined by the sketch -> called by the generated one
-            sketch_content, _ = _rename_function(sketch_content, "setupArtwork", "setupArtworkOriginal")
-            sketch_content, n_draw = _rename_function(sketch_content, "draw", "drawArtworkOriginal")
+            sketch_content, n_draw = _rename_function(sketch_content, "draw", "drawOriginal")
+            # A plain p5 sketch has neither : the generated ones replace them
+            for own in ("setupArtwork", "drawArtwork"):
+                if re.search(rf"(?m)^\s*(?:async\s+)?function\s+{own}\s*\(", sketch_content):
+                    warnings.append(
+                        f"{entry_value} : {own}() is already defined — the generated {own}() "
+                        f"comes after it and replaces it (import with p5.js unchecked to keep yours)"
+                    )
             for handler in P5_EVENT_HANDLERS:
                 sketch_content, _ = _rename_function(sketch_content, handler, handler + "Original")
 
