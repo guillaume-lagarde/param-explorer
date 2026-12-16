@@ -60,19 +60,19 @@ python ./server.py
 If everything went fine, you should be able to open ```http://127.0.0.1:3001``` on your browser : the home page shows the gallery of projects found in the ```examples``` folder.
 
 
-### Integrating your own algorithm
+## Integrating your own algorithm
 The first step is to duplicate the ```examples/__template__```folder, that contains only two files ```ìndex.html``` and ```sketch.js``` in a typical *p5js* file architecture.
 
 ```sketch.js``` is the main script that contains one variable to change and a few mandatory functions to be implemented. 
 
-#### User sketch id
+### User sketch id
 First of all, you have to change the value ```USER_SKETCH_ID``` variable that will be used by *ParamExplorer* to save some informations on client side through [localStorage](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage) API of the browser. 
 
 ```js
 const USER_SKETCH_ID = 'your_project_id';
 ```
 
-#### Setup and draw
+### Setup and draw
 The *ParamExplorer* framework is going to call ```setupArtwork()``` and ```drawArtwork()``` functions each time it generates a new set of parameters. This is where you are going to put the logic that is usually set in the ```setup()```and ```draw()``` functions.
 
 ```js
@@ -92,7 +92,7 @@ The *ParamExplorer* framework is going to call ```setupArtwork()``` and ```drawA
   }
 ```
 
-#### Declaring parameters
+### Declaring parameters
 Once this is done, you will have to implement the variables you want to expose in the ```paramExplorer``` instance declared in the ```setup()``` function. For the moment *ParamExplorer* handles three parameters types : ```float```, ```ìnteger``` and ```choice```.
 
 Each parameter should be declared with some additional properties : 
@@ -119,7 +119,7 @@ Let's say your algorithm has a global float variable named ```diameter``` that d
 It's very important that the key of the object given to ```setParameters()``` function match the name of your variable. 
 
 
-#### Saving and loading sketch data
+### Saving and loading sketch data
 It is possible to recall a drawing from the gallery for editing it. Thus, you have to save some data that allowed the generation of a particular drawing, especially the seed for initializing the sequence of random numbers. Other useful data can be saved in the object returned to the *ParamExplorer* framework.
 
 ```js
@@ -139,7 +139,7 @@ It is possible to recall a drawing from the gallery for editing it. Thus, you ha
   }
 ```
 
-## Importing an existing project
+## Importing an existing p5.js project
 Instead of duplicating the template by hand, you can import an existing *p5js* sketch from the home page with the ```Import a project``` button :
 
 1. Give a folder name (the project will be copied into ```examples/<folder name>```) and the absolute path of the source folder. If the folder contains several HTML files, choose the index file to import.
