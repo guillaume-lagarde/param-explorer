@@ -61,6 +61,18 @@ async function createUI(pe, opts={})
   // Default view
   setView(opts.viewDefault??'batch');
 
+  // First visit of the project : manual exploration with a first artwork,
+  // so that the parameters controls are shown right away
+  const keyVisited = `${pe.id}_paramExplorerVisited`;
+  if (!localStorage.getItem(keyVisited))
+  {
+    localStorage.setItem(keyVisited, '1');
+    setView('manual');
+    uiViewExploreManual.waitReady()
+      .then( () => uiViewExploreManual.generate() )
+      .catch( err => console.error('First Generate failed', err) );
+  }
+
   if (__UI_LOG__)
     console.log(`Setting view to '${opts.viewDefault}'`);
 }

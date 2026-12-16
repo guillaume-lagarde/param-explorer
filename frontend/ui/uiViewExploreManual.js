@@ -38,6 +38,70 @@ class UIViewExploreManual extends UIViewCanvas
     }
 
     // ----------------------------------------------------
+    // New artwork with random parameters (Generate button)
+    async generate()
+    {
+        this.disable();
+
+        this.btnGenerate.start();
+
+        // Not in edit mode
+        this.bEditMode = false;
+
+        // Reset user params
+        this.userParams     = {};
+
+        // Recreate an artwork with new user seed
+        let artwork = setupArtwork(true);
+
+        // Pass new instance to each parameter
+        this.paramExplorer.updateUserObj(artwork);
+
+        // Compute new params with the random agent from explorer
+        this.paramExplorer.beginUseAgentRandom();
+        this.paramExplorer.run();
+
+        // Get the parameters & metadata
+        // Save current metadata (ie agent data)
+        // Play will update 'obj' parameters directly
+        let {parameters,metadata} = await this.paramExplorer.play(); // will create a new seed inside agent random
+        this.currentMetadata = metadata;
+        this.currentMetadata["agent_name"] = "manual";
+
+        // Redraw
+        await this.sketch.draw();
+
+
+
+        // Save the seed
+        // if we want to update the parameters : same seed and then change manually our params 
+        // TODO : uniformize this with agent state ? 
+        this.currentParametersValues = this.paramExplorer.copyParametersWithValues({'canvas':this.canvas.elt});
+
+        // Restore agent in use for batch exploration
+        this.paramExplorer.endUseAgentRandom();
+
+        // update controls
+        uiUpdateControlsFromParamsExplorer(this.uiParams);
+
+        this.btnGenerate.stop();
+        this.enable();
+        this.updateLayout();
+    }
+
+    // ----------------------------------------------------
+    // Resolves once p5 has set up the canvas and skipped its first draw :
+    // a draw requested before would be the skipped one
+    waitReady()
+    {
+        return new Promise(resolve =>
+        {
+            const check = () => (this.canvas && !this.bSkipFirstDraw) ? resolve() : requestAnimationFrame(check);
+            check();
+        });
+    }
+
+    // ----------------------------------------------------
     create()
     {       
         super.create();
@@ -79,56 +143,7 @@ class UIViewExploreManual extends UIViewCanvas
 
         // Btn generate => new iteration with random parameters
         this.btnGenerate = new UIButtonLoader({'label' : 'Generate'})
-        this.btnGenerate.click( async _=>
-        {
-            this.disable();
-
-            this.btnGenerate.start();
-
-            // Not in edit mode
-            this.bEditMode = false;
-
-            // Reset user params
-            this.userParams     = {};
-
-            // Recreate an artwork with new user seed
-            let artwork = setupArtwork(true);
-
-            // Pass new instance to each parameter
-            this.paramExplorer.updateUserObj(artwork);
-
-            // Compute new params with the random agent from explorer
-            this.paramExplorer.beginUseAgentRandom();
-            this.paramExplorer.run();
-
-            // Get the parameters & metadata
-            // Save current metadata (ie agent data)
-            // Play will update 'obj' parameters directly
-            let {parameters,metadata} = await this.paramExplorer.play(); // will create a new seed inside agent random
-            this.currentMetadata = metadata;
-            this.currentMetadata["agent_name"] = "manual";
-
-            // Redraw
-            await this.sketch.draw();
-
-
-
-            // Save the seed
-            // if we want to update the parameters : same seed and then change manually our params 
-            // TODO : uniformize this with agent state ? 
-            this.currentParametersValues = this.paramExplorer.copyParametersWithValues({'canvas':this.canvas.elt});
-
-            // Restore agent in use for batch exploration
-            this.paramExplorer.endUseAgentRandom();
-
-            // update controls
-            uiUpdateControlsFromParamsExplorer(this.uiParams);
-
-            this.btnGenerate.stop();
-            this.enable();
-            this.updateLayout();
-        });
-
+        this.btnGenerate.click( async _=> await this.generate() );
         this.containerGenerate.child(this.btnGenerate);
 
 
