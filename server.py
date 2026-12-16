@@ -57,6 +57,7 @@ logging.basicConfig(level=logging.INFO)
 # ------------------------------------------------------------
 # Global dictionary to store agents per session
 SESSIONS_AGENTS = {}  # dictionnary (session_id, agent_name) -> object agent
+SESSIONS_AGENTS_DEFS = {}  # (session_id, agent_name) -> parameters_def the agent was created with
 
 # ------------------------------------------------------------
 def open_db(session_id):
@@ -67,7 +68,11 @@ def open_db(session_id):
 
 def get_or_create_agent(session_id, agent_name, param_defs, force_new=False):
     key = (session_id, agent_name)
-    if (key in SESSIONS_AGENTS) and (not force_new):
+    # The parameters of a project can change while the server runs (project
+    # re-imported, setParameters() edited) and the browser keeps its session :
+    # an agent created with other parameters must be created again
+    defs_changed = param_defs is not None and SESSIONS_AGENTS_DEFS.get(key) != param_defs
+    if (key in SESSIONS_AGENTS) and (not force_new) and (not defs_changed):
         return SESSIONS_AGENTS[key]
 
     if agent_name not in mapping_agent_name_to_class:
@@ -75,6 +80,7 @@ def get_or_create_agent(session_id, agent_name, param_defs, force_new=False):
     AgentClass = mapping_agent_name_to_class[agent_name]
     agent = AgentClass(param_defs)
     SESSIONS_AGENTS[key] = agent
+    SESSIONS_AGENTS_DEFS[key] = param_defs
     return agent
 
 
